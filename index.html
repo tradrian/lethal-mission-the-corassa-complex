@@ -1366,7 +1366,6 @@ const zoneDecorBusy = room => (x0, x1, fy) => {
   for (const cb of room.cabins || []) if (cb.lp && cb.lp.box && hit(cb.lp.box.x, 16, cb.lp.box.floorY)) return true;
   return false;
 };
-const signBoard = (g, label, bg, fg) => { const w = textWidth(label) + 16; R(366 - w / 2, 1, w, 11, bg, g); drawText(label, 366, 3, fg, 1, 'center', g); };
 
 /* ----- zone 2: the professor's computer lab (mainframes, racks, tape drives, CRTs, cables, blinking lights) ----- */
 function drawZone2Decor(g, room, Rn) {
@@ -1453,8 +1452,6 @@ function drawZone2Decor(g, room, Rn) {
     }
   }
   R(0, 0, W, ROOM_H, 'rgba(6,10,18,0.32)', g);       // push the backdrop back so searchable furniture stands out
-  if (room.n !== 12) signBoard(g, 'COMPUTER LAB - ' + theme, '#0a1420', '#5cff7a');
-  else signBoard(g, 'COMPUTER LAB', '#0a1420', '#5cff7a');
 }
 
 /* ----- zone 3: the music halls (instruments, posters with stylized silhouettes of past music eras, busts, records) ----- */
@@ -1506,7 +1503,6 @@ function drawZone3Decor(g, room, Rn) {
     R(x - 2, top - 2, 30, h + 4, '#c8a040', g); R(x - 1, top - 1, 28, h + 2, '#6a4a18', g); R(x, top, 26, h, bg, g);
     figure(kind, x + 13, top + h - 2, fg);
     if (kind === 'DISCO') D.discs.push({ x: x + 13, y: top + h - 32, r: 3, glint: true });
-    const pw = textWidth(cap) + 4; R(x + 13 - pw / 2, top + h + 3, pw, 9, '#1a0e06', g); text(cap, x + 13, top + h + 4, '#e0b850', 'center');
   };
   const bust = (x, y0, y1) => {                         // marble bust of an anonymous maestro on a pedestal
     const fl = y1 - 10;
@@ -1565,7 +1561,7 @@ function drawZone3Decor(g, room, Rn) {
   // so nothing in the backdrop is mistaken for a searchable object
   const SETS = {
     CONSERVATORY: { poster: ['COMPOSER', 'OPERA'], poster_w: 3, gold: 1 },
-    'JAZZ CLUB': { poster: ['JAZZ', 'CROONER'], poster_w: 3, neon: 2 },
+    'JAZZ CLUB': { poster: ['JAZZ', 'CROONER'], poster_w: 3, gold: 1 },
     'ROCK HALL': { poster: ['ROCK', 'DISCO'], poster_w: 3, gold: 2 },
     'RECORDING STUDIO': { poster: ['ROCK', 'JAZZ', 'CROONER'], poster_w: 2, gold: 3 },
     'HALL OF FAME': { poster: ['COMPOSER', 'ROCK', 'JAZZ', 'CROONER', 'OPERA', 'DISCO'], poster_w: 4, gold: 2 }
@@ -1587,9 +1583,7 @@ function drawZone3Decor(g, room, Rn) {
     }
   }
   for (let k = 0; k < 3; k++) D.spots.push({ x: ri(60, W - 60), p: Rn() * 6, col: ['#ffd070', '#ff70c0', '#70c0ff'][k] });
-  for (let k = 0; k < 4; k++) D.notes.push({ x: ri(40, W - 40), y: ri(40, 230), float: true, p: Rn() * 8 });
   R(0, 0, W, ROOM_H, 'rgba(14,4,8,0.25)', g);
-  signBoard(g, 'MUSIC HALLS - ' + theme, '#1a060e', '#e0b850');
 }
 
 /* ----- animation for zones 2 and 3 (called from GameEngine.drawDecor) ----- */
@@ -1787,7 +1781,7 @@ function renderRoomBG(room) {
       drawText('PROF. CORASSA', W - 20, 206, '#a33', 1, 'right', g);
     } else { R(W - 10, 184, 8, 3, '#1f6', g); drawText('EXIT', W - 20, 196, '#2c6', 1, 'right', g); }
   }
-  drawText(room.name, 22, 6, P.stencil, 2, 'left', g);
+  if (room.zone !== 2 && room.zone !== 3) drawText(room.name, 22, 6, P.stencil, 2, 'left', g);
   return c;
 }
 
@@ -5545,7 +5539,7 @@ function renderModernBG(room) {
   const vg = g.createRadialGradient(W / 2, ROOM_H / 2, 80, W / 2, ROOM_H / 2, 300); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
   g.fillStyle = vg; g.fillRect(0, 0, W, ROOM_H);
   g.fillStyle = rgba(tint.light, 0.04); g.fillRect(0, 0, W, ROOM_H);
-  drawText(room.name, 22, 6, '#4e5c5a', 2, 'left', g);
+  if (!themed) drawText(room.name, 22, 6, '#4e5c5a', 2, 'left', g);
   if (!themed) for (let k = 0; k < 3; k++) M.drips.push({ x: ri(30, W - 30), y0: ri(4, 120), t: Rn() * 3 });
   return c;
 }
