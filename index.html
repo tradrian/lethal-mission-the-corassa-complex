@@ -278,22 +278,23 @@ const AudioManager = {
   denied() { this.tone('square', 150, 150, 0.25, 0.08); this.tone('square', 110, 110, 0.25, 0.08, 0.25); },
   door() { this.tone('sawtooth', 90, 320, 0.9, 0.08); this.noise(0.9, 0.08, 'lowpass', 600); },
   // a long, terrified human scream: voiced source + vowel formants + panic vibrato + breath, with a falling pitch
-  scream() {
+  // opts (death scream): dur, vol, pitch multiplier, shriek (louder and harsher)
+  scream(opts) {
     if (!this.ready) return null;
-    const a = this.ctx, t = a.currentTime, dur = 2.6;
-    const out = a.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.32, t + 0.06);
-    out.gain.setValueAtTime(0.3, t + dur - 0.5); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const o_ = opts || {}, a = this.ctx, t = a.currentTime, dur = o_.dur || 2.6, vol = o_.vol || 0.32, pm = o_.pitch || 1, drive = o_.shriek ? 4.2 : 2.6;
+    const out = a.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(vol, t + 0.04);
+    out.gain.setValueAtTime(vol * 0.94, t + dur - 0.5); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const shaper = a.createWaveShaper(); const curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 2.6); } shaper.curve = curve;
+    for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * drive); } shaper.curve = curve;
     const src = a.createGain(); src.gain.value = 0.5;
     const oscs = [];
     for (const det of [0, 7, -9]) {
       const o = a.createOscillator(); o.type = 'sawtooth'; o.detune.value = det;
-      o.frequency.setValueAtTime(620, t); o.frequency.linearRampToValueAtTime(980, t + 0.35);
-      o.frequency.linearRampToValueAtTime(860, t + 1.2); o.frequency.exponentialRampToValueAtTime(380, t + dur);
+      o.frequency.setValueAtTime(620 * pm, t); o.frequency.linearRampToValueAtTime(980 * pm, t + Math.min(0.35, dur * 0.2));
+      o.frequency.linearRampToValueAtTime(860 * pm, t + dur * 0.46); o.frequency.exponentialRampToValueAtTime(380 * pm, t + dur);
       o.connect(src); oscs.push(o);
     }
-    const vib = a.createOscillator(); vib.frequency.value = 7.5; const vg = a.createGain(); vg.gain.value = 38;
+    const vib = a.createOscillator(); vib.frequency.value = 7.5; const vg = a.createGain(); vg.gain.value = o_.shriek ? 60 : 38;
     vib.connect(vg); oscs.forEach(o => vg.connect(o.frequency));
     const jit = a.createOscillator(); jit.type = 'square'; jit.frequency.value = 23; const jg = a.createGain(); jg.gain.value = 12;
     jit.connect(jg); oscs.forEach(o => jg.connect(o.frequency));
@@ -317,6 +318,8 @@ const AudioManager = {
       }
     };
   },
+  // Peter's terrified death scream (robot beam / electric trap / spikes): shorter, louder, higher and harsher
+  deathScream() { return this.scream({ dur: 1.9, vol: 0.5, pitch: 1.12, shriek: true }); },
   splat() { this.noise(0.25, 0.4, 'lowpass', 700); this.tone('sine', 130, 30, 0.3, 0.25); this.noise(0.06, 0.25, 'highpass', 3000); },
   liftDing() { this.tone('triangle', 988, 988, 0.15, 0.06); this.tone('triangle', 784, 784, 0.25, 0.06, 0.12); },
   victory() {
@@ -660,7 +663,7 @@ const WorldManager = {
       let room = null;
       for (let k = 0; k < 12; k++) {
         room = this.genRoom(n, exits[n] || {}, STAIRS[n] || null);
-        if (room.furniture.length >= this.minFurniture(n) && (!ZONE2_CLUES[n] || room.furniture.some(f => f.forced))) break;
+        if (room.furniture.length >= this.minFurniture(n) && (!ZONE2_CLUES[n] || room.furniture.some(f => f.forced)) && this.allLevelsSearchable(room)) break;
       }
       this.rooms[n] = room;
     }
@@ -744,6 +747,10 @@ const WorldManager = {
       }
       return;
     }
+  },
+  allLevelsSearchable(room) {
+    if (room.isFinal || room.n === 6 || room.n === 12) return true;     // single-deck stair rooms and the final lab
+    return LEVEL_ROWS.every(r => room.furniture.some(f => f.floorY === r * TS));
   },
   minFurniture(n) { if (n === 6 || n === 12) return 0; return n <= 5 ? 4 : (ZONE2_CLUES[n] ? 2 : (n >= 13 && n <= 23 ? 2 : 1)); },
   distribute() {
@@ -842,7 +849,9 @@ const WorldManager = {
     const forcedType = ZONE2_CLUES[n] ? ZONE2_CLUES[n].type : null;
     const target = isFinal ? 0 : (special ? 4 : (n <= 5 ? 8 : irnd(6, 8)));
     for (let a = 0; a < 900 && furniture.length < target; a++) {
-      const li = irnd(0, 3), r = LEVEL_ROWS[li];
+      // every level (ground, L1, L2, L3) gets at least one searchable object before the rest are scattered
+      const missing = [0, 1, 2, 3].filter(l => !furniture.some(f => f.floorY === LEVEL_ROWS[l] * TS));
+      const li = (missing.length && a < 700) ? pick(missing) : irnd(0, 3), r = LEVEL_ROWS[li];
       const forced = forcedType && !furniture.some(f => f.forced);
       const type = forced ? forcedType : pick(FURN_TYPES), def = FURN_DEF[type], wc = def.w / TS;
       const c = irnd(1, COLS - 1 - wc);
@@ -1569,11 +1578,12 @@ const TrapManager = {
 // All robots are electrified and can never cross a floor.
 const ROBOT_INFO = {
   patrol:   { see: 0,   death: 'ELECTROCUTED BY A SENTRY ROBOT!' },
-  follower: { see: 170, death: 'ELECTROCUTED BY A HUNTER ROBOT!' },   // front-facing vision only
+  follower: { see: 41,  death: 'ELECTROCUTED BY A HUNTER ROBOT!' },   // front-facing vision only (beam: 30 px from its face, ~2.5 cm on screen)
   zapper:   { see: 84,  death: "FRIED BY A SENTRY'S ELECTRIC DISCHARGE!" },
   drone:    { see: 999, death: 'SMASHED BY A HUNTER DRONE!' }
 };
 const ZAP_RANGE = 64;
+const FOLLOWER_BEAM = 30;        // vision beam length from the robot's face, in game px (~2.5 cm at the usual 3x scale)
 const RobotAI = {
   list: [],
   load(room) {
@@ -1705,10 +1715,10 @@ const RobotAI = {
       R(x - 2, top - 7, 4, 3, on ? '#ff2020' : '#601010');
       if (chase && on) { ctx.globalAlpha = 0.35; R(x - 6, top - 10, 12, 7, '#f22'); ctx.globalAlpha = 1; }
       // vision beam: shows where it is looking (it cannot see behind)
-      const ey = top + 4, alertOn = (r.alertT || 0) > 0, len = 96;
+      const ey = top + 4, alertOn = (r.alertT || 0) > 0, len = 6 + FOLLOWER_BEAM;
       const gr = ctx.createLinearGradient(x, 0, x + r.dir * len, 0);
-      gr.addColorStop(0, chase ? 'rgba(255,40,40,0.28)' : alertOn ? 'rgba(255,120,40,0.22)' : 'rgba(255,220,120,0.16)'); gr.addColorStop(1, 'rgba(255,200,100,0)');
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x + r.dir * 4, ey); ctx.lineTo(x + r.dir * len, ey - 12); ctx.lineTo(x + r.dir * len, ey + 14); ctx.closePath(); ctx.fill();
+      gr.addColorStop(0, chase ? 'rgba(255,40,40,0.28)' : alertOn ? 'rgba(255,120,40,0.22)' : 'rgba(255,220,120,0.16)'); gr.addColorStop(1, 'rgba(255,200,100,0.07)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x + r.dir * 4, ey); ctx.lineTo(x + r.dir * len, ey - 6); ctx.lineTo(x + r.dir * len, ey + 14); ctx.closePath(); ctx.fill();
       if (r.state === 'look') drawText('?', x, top - 20 - Math.round(Math.abs(Math.sin(r.anim * 6)) * 2), '#ffd34a', 1, 'center');
       else if (chase && (r.spotT || 0) > 0) drawText('!', x, top - 20, '#ff3030', 1, 'center');
     } else if (type === 'zapper') {
@@ -1763,6 +1773,7 @@ const PlayerController = {
   p: null,
   spawn(x, y, f) {
     if (this.p && this.p.scream && this.p.scream.stop) this.p.scream.stop(0.05);
+    if (this.p && this.p.deathScream && this.p.deathScream.stop) this.p.deathScream.stop(0.3);
     this.p = { x, y, vx: 0, vy: 0, facing: f, state: 'IDLE', t: 0, onGround: true, onLift: false, minY: y, grabCD: 0,
       invuln: 0, landT: 0, justLanded: 0, flip: false, flipT: 0, jumpType: '', jumpVX: 0, runPhase: 0, skid: 0,
       dead: false, deathType: '', climb: null, hang: null, searchF: null, visible: true, ashed: false, shootT: 0, rummageT: 0 };
@@ -2065,11 +2076,11 @@ const PlayerController = {
     const G = GameEngine;
     if (type === 'spikes') {
       if (src) { p.y = src.fy; p.x = clamp(p.x, src.x0 + 3, src.x0 + 13); }
-      AudioManager.impale(); Particles.blood(p.x, p.y - 12, 45, false); G.shake = 4; G.flashScreen('#600', 0.35);
+      AudioManager.impale(); p.deathScream = AudioManager.deathScream(); Particles.blood(p.x, p.y - 12, 45, false); G.shake = 4; G.flashScreen('#600', 0.35);
     } else if (type === 'shock') {
-      AudioManager.zap(); Particles.sparks(p.x, p.y - 14, 30, false); G.shake = 3; G.flashScreen('#fff', 0.35);
+      AudioManager.zap(); p.deathScream = AudioManager.deathScream(); Particles.sparks(p.x, p.y - 14, 30, false); G.shake = 3; G.flashScreen('#fff', 0.35);
     } else if (type === 'pit') {
-      p.y = ROOM_H - 6; AudioManager.bigZap(); Particles.sparks(p.x, p.y - 10, 50, true); G.shake = 6; G.flashScreen('#bfe9ff', 0.9);
+      p.y = ROOM_H - 6; AudioManager.bigZap(); p.deathScream = AudioManager.deathScream(); Particles.sparks(p.x, p.y - 10, 50, true); G.shake = 6; G.flashScreen('#bfe9ff', 0.9);
     } else if (type === 'gas') {
       p.state = 'DYING_GAS'; p.coughN = 0; G.flashScreen('#5fd040', 0.4);
     } else if (type === 'fall') {
