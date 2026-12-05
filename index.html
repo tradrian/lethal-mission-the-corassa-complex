@@ -163,7 +163,7 @@ const DevCheat = {
   warp(z) {
     const G = GameEngine, n = [1, 7, 13, 19, 25][z - 1], room = WorldManager.room(n);
     G.paused = false; G.state = 'PLAYING'; AudioManager.liftOn(false);
-    if (G.scene === 'room' && G.room) G.room.liftY = Lift.moving ? (Lift.target >= 0 && Lift.target <= 240 ? Lift.target : 240) : Lift.y;
+    if (G.scene === 'room' && G.room) Lift.save(G.room);
     G.enterRoom(n, room.exits.L || !room.exits.R ? { x: 7, y: 240, facing: 1 } : { x: W - 7, y: 240, facing: -1 });
     G.notify('DEV WARP: ZONE ' + z + ' (ROOM ' + n + ')', '#ff60ff', 2.5);
     AudioManager.click();
@@ -683,13 +683,24 @@ const CHESS_PIECES = [
   ['bK', 'h8'], ['bQ', 'd8'], ['bR', 'a8'], ['bR', 'f8'], ['bB', 'd6'], ['bB', 'e4'], ['bP', 'a6'], ['bP', 'f5'], ['bP', 'g7'], ['bP', 'h6']
 ];
 const PIECE_NAME = { K: 'KING', Q: 'QUEEN', R: 'ROOK', B: 'BISHOP', N: 'KNIGHT', P: 'PAWN' };
-const ZONE2_CLUES = {
-  7:  { type: 'TAPEDRIVE', item: 'PUNCHED TAPE UNIT', text: "ALPHA BLOCK: THE PROTOCOL STARTS AT 4. THE SECOND PARAMETER DOUBLES THE FIRST." },
-  8:  { type: 'DESK', item: 'RESEARCH DIARY', text: "BETA BLOCK: THE THIRD PARAMETER IS THE SUM OF THE FIRST TWO PLUS THREE. THE FOURTH IS THE SQUARE OF THE FIRST." },
-  9:  { type: 'FUSEBOX', item: 'WIRING DIAGRAM', text: "GAMMA BLOCK: THE FIFTH PARAMETER IS OBTAINED BY BRIDGING THE SECOND AND THE THIRD VALUES." },
-  10: { type: 'LOCKER', item: 'ENCRYPTED KEYCARD', text: "DELTA BLOCK: THE SIXTH PARAMETER IS THE ACCUMULATED RESONANCE OF THE THREE ODD POSITIONS (1ST + 3RD + 5TH)." },
-  11: { type: 'SAFE', item: 'SYSTEM CONTINGENCY MANUAL', text: "CHECKSUM: THE TOTAL OF THE 6 PARAMETERS MUST BE EXACTLY 108. OTHERWISE THE ROOM 12 CONSOLE WILL LOCK." }
+/* ZONE 2: the six protocol numbers are hidden in furniture; every room is a multi-lift route puzzle.
+   Levels: 0 ground, 1, 2, 3 (top). Cabin columns: A 14 (central), B 5 (left), C 23 or 20 (right).
+   lo/hi: lowest/highest stop. fault: fuse | lever | short | gear. walls: a wall splitting that level at column c.
+   goal: where the room's protocol number waits (the hardest place to reach). */
+const Z2_NUMBERS = [4, 8, 15, 16, 23, 42];
+const Z2_LAYOUTS = {
+  7:  { cabins: [{ id: 'A', c: 14, lo: 0, hi: 1 }, { id: 'C', c: 23, lo: 1, hi: 3, fault: 'fuse', fuseLv: 1 }], walls: [], goal: { lv: 3, c0: 1, c1: 28 } },
+  8:  { cabins: [{ id: 'A', c: 14, lo: 0, hi: 3, fault: 'gear' }, { id: 'B', c: 5, lo: 2, hi: 3, fault: 'lever', lever: { lv: 3, c: 18 }, time: 9 }],
+        walls: [{ lv: 3, c: 10 }], goal: { lv: 3, c0: 1, c1: 9 } },
+  9:  { cabins: [{ id: 'B', c: 5, lo: 0, hi: 1, fault: 'fuse', fuseLv: 0 }, { id: 'A', c: 14, lo: 1, hi: 2, fault: 'short' }], walls: [], goal: { lv: 3, c0: 1, c1: 28 } },
+  10: { cabins: [{ id: 'B', c: 5, lo: 0, hi: 1 }, { id: 'A', c: 14, lo: 1, hi: 3, fault: 'lever', lever: { lv: 2, c: 21 }, time: 13 }, { id: 'C', c: 23, stops: [0, 2] }],
+        walls: [{ lv: 2, c: 18 }], goal: { lv: 3, c0: 1, c1: 28 } },
+  11: { cabins: [{ id: 'A', c: 14, lo: 0, hi: 3, fault: 'gear' }, { id: 'C', c: 20, lo: 2, hi: 3, fault: 'fuse', fuseLv: 1 }],
+        walls: [{ lv: 3, c: 17 }], goal: { lv: 3, c0: 18, c1: 28 } }
 };
+const z2Stops = cb => cb.stops || Array.from({ length: cb.hi - cb.lo + 1 }, (_, i) => cb.lo + i);
+const z2Reach = cb => { const st = z2Stops(cb); return st[st.length - 1] + (cb.fault === 'short' ? 1 : 0); };
+const z2NearShaft = (lay, c) => lay.cabins.some(cb => c >= cb.c - 1 && c <= cb.c + 2);
 const ZONE3_FRAGS = ["FRAGMENT 1/6 OF SECONDARY PASSWORD THREE: 'CA'.", "FRAGMENT 2/6 OF SECONDARY PASSWORD THREE: 'PUT'.",
   "FRAGMENT 3/6 OF SECONDARY PASSWORD THREE: 'DR'.", "FRAGMENT 4/6 OF SECONDARY PASSWORD THREE: 'AC'.",
   "FRAGMENT 5/6 OF SECONDARY PASSWORD THREE: 'ON'.", "FRAGMENT 6/6 OF SECONDARY PASSWORD THREE: 'IS'. (TWO WORDS: 5 + 9 LETTERS)"];
@@ -715,14 +726,15 @@ const WorldManager = {
       let room = null;
       for (let k = 0; k < 12; k++) {
         room = this.genRoom(n, exits[n] || {}, STAIRS[n] || null);
-        if (room.furniture.length >= this.minFurniture(n) && (!ZONE2_CLUES[n] || room.furniture.some(f => f.forced)) && this.allLevelsSearchable(room)) break;
+        if (room.furniture.length >= this.minFurniture(n) && this.allLevelsSearchable(room) && (!room.layout || this.z2Ready(room))) break;
       }
       this.rooms[n] = room;
+      if (room.layout) this.setupZone2(room);
     }
     this.distribute();
     this.assignLiftPuzzles();
     // motion detectors in some rooms (never in a lift-puzzle room: its switch could sit out of reach)
-    shuffle([...Array(30).keys()].map(i => i + 1).filter(n => n > 2 && !REASONING[n] && !this.rooms[n].liftPuzzle)).slice(0, 6).forEach(n => {
+    shuffle([...Array(30).keys()].map(i => i + 1).filter(n => n > 2 && !REASONING[n] && !this.rooms[n].liftPuzzle && !this.rooms[n].cabins)).slice(0, 6).forEach(n => {
       const rm = this.rooms[n];
       rm.detector = this.chooseDetectorZone(rm);
       this.placeSwitch(rm);
@@ -731,12 +743,12 @@ const WorldManager = {
   },
   /* ---------- LIFT PUZZLES: in every zone two rooms have a sabotaged lift; all four kinds appear in each game ---------- */
   assignLiftPuzzles() {
-    const zones = [[2, 3, 4, 5], [7, 8, 9, 10, 11], [13, 14, 15, 16, 17], [19, 20, 21, 22, 23], [25, 26, 27, 28, 29, 30]];
+    const zones = [[2, 3, 4, 5], [13, 14, 15, 16, 17], [19, 20, 21, 22, 23], [25, 26, 27, 28, 29, 30]];   // zone 2 has its own multi-lift rooms
     const kinds = ['fuse', 'lever', 'short', 'gear'];
     let list;
     for (let a = 0; a < 200; a++) {           // 10 slots, every kind at least once, never the same kind twice in a zone
-      list = shuffle(kinds.concat(Array.from({ length: 6 }, () => pick(kinds))));
-      let ok = true; for (let z = 0; z < 5; z++) if (list[z * 2] === list[z * 2 + 1]) ok = false;
+      list = shuffle(kinds.concat(Array.from({ length: 4 }, () => pick(kinds))));
+      let ok = true; for (let z = 0; z < 4; z++) if (list[z * 2] === list[z * 2 + 1]) ok = false;
       if (ok) break;
     }
     zones.forEach((rs, z) => {
@@ -748,7 +760,7 @@ const WorldManager = {
     const T = rm.tiles, sol = (c, r) => r >= 0 && r < ROWS && c >= 0 && c < COLS && T[r][c] === 1;
     // levels 2 and 3 become solid decks: the only way up past level 1 is the (sabotaged) lift
     for (const r of [LEVEL_ROWS[2], LEVEL_ROWS[3]]) for (let c = 1; c < COLS - 1; c++) if (c !== 14 && c !== 15) T[r][c] = 1;
-    const lp = rm.liftPuzzle = { type, solved: false, countdown: 0, pending: false, hasFuse: false };
+    const lp = rm.liftPuzzle = { type, solved: false, countdown: 0, pending: false, hasFuse: false, goalY: STOPS[3] };
     rm.liftY = 240;
     const occupied = (c, r) => rm.furniture.some(f => f.floorY === r * TS && c >= f.c0 - 1 && c <= f.c0 + f.wc) ||
       rm.traps.some(t => t.r === r && Math.abs(t.c - c) <= 1) || (rm.terminal && r === 15 && Math.abs(rm.terminal.c - c) <= 1) ||
@@ -762,10 +774,14 @@ const WorldManager = {
       const c = [12, 17].find(c => !occupied(c, 15)) || 12;
       lp.box = { x: c * TS, floorY: 240 };
     } else if (type === 'lever') {
-      const r = LEVEL_ROWS[1], cols = [];
-      for (let c = 2; c <= 27; c++) {
-        if (Math.abs(c - 14.5) < 7) continue;                     // far from the shaft: it is a race
-        if (sol(c, r) && sol(c - 1, r) && sol(c + 1, r) && !sol(c, r - 1) && !sol(c, r - 2) && !occupied(c, r)) cols.push(c);
+      const r = LEVEL_ROWS[1];
+      let cols = [];
+      for (const minD of [7, 4]) {
+        if (cols.length) break;
+        for (let c = 2; c <= 27; c++) {
+          if (Math.abs(c - 14.5) < minD) continue;                // far from the shaft: it is a race
+          if (sol(c, r) && sol(c - 1, r) && sol(c + 1, r) && !sol(c, r - 1) && !sol(c, r - 2) && !occupied(c, r)) cols.push(c);
+        }
       }
       if (!cols.length) { rm.liftPuzzle = null; return this.setupLiftPuzzle(rm, 'gear'); }
       lp.lever = { x: pick(cols) * TS, floorY: r * TS };
@@ -847,7 +863,57 @@ const WorldManager = {
     if (room.isFinal || room.n === 6 || room.n === 12) return true;     // single-deck stair rooms and the final lab
     return LEVEL_ROWS.every(r => room.furniture.some(f => f.floorY === r * TS));
   },
-  minFurniture(n) { if (n === 6 || n === 12) return 0; return n <= 5 ? 4 : (ZONE2_CLUES[n] ? 2 : (n >= 13 && n <= 23 ? 2 : 1)); },
+  minFurniture(n) { if (n === 6 || n === 12) return 0; return n <= 5 ? 4 : (Z2_LAYOUTS[n] ? 3 : (n >= 13 && n <= 23 ? 2 : 1)); },
+  /* ---------- zone 2 multi-lift rooms ---------- */
+  inGoal(room, f) { const g = room.layout.goal; return f.floorY === LEVEL_ROWS[g.lv] * TS && f.c0 >= g.c0 && f.c0 + f.wc - 1 <= g.c1; },
+  z2Ready(room) {
+    const L = room.layout;
+    if (!room.furniture.some(f => this.inGoal(room, f))) return false;
+    for (const cb of L.cabins) if (cb.fault === 'fuse' && !room.furniture.some(f => f.floorY === LEVEL_ROWS[cb.fuseLv] * TS)) return false;
+    return true;
+  },
+  freeCol(room, r, cands) {
+    const T = room.tiles, sol = (c, rr) => rr >= 0 && rr < ROWS && c >= 0 && c < COLS && T[rr][c] === 1;
+    return cands.find(c => c > 0 && c < COLS - 1 && sol(c, r) && sol(c - 1, r) && sol(c + 1, r) && !sol(c, r - 1) && !sol(c, r - 2) &&
+      !z2NearShaft(room.layout, c) && !room.furniture.some(f => f.floorY === r * TS && c >= f.c0 - 1 && c <= f.c0 + f.wc) &&
+      !room.traps.some(t => t.r === r && Math.abs(t.c - c) <= 1) && !(room.terminal && r === 15 && Math.abs(room.terminal.c - c) <= 1) &&
+      !(room.stairs && r === 15 && c >= room.stairs.x / TS - 1 && c <= room.stairs.x / TS + 2) && !(r === 15 && (c <= 3 || c >= 26)));
+  },
+  setupZone2(room) {
+    const L = room.layout;
+    // guarantee an object where the number has to wait, and on the fuse level
+    const need = [[L.goal.lv, L.goal.c0, L.goal.c1]];
+    for (const cb of L.cabins) if (cb.fault === 'fuse') need.push([cb.fuseLv, 1, 28]);
+    for (const [lv, c0, c1] of need) {
+      if (room.furniture.some(f => f.floorY === LEVEL_ROWS[lv] * TS && f.c0 >= c0 && f.c0 <= c1)) continue;
+      const cols = []; for (let c = c0 + 1; c <= c1 - 1; c++) cols.push(c);
+      const c = this.freeCol(room, LEVEL_ROWS[lv], shuffle(cols));
+      if (c === undefined) continue;
+      const def = FURN_DEF.CABINET;
+      room.furniture.push({ type: 'CABINET', c0: c, wc: 1, x: c * TS, floorY: LEVEL_ROWS[lv] * TS, w: def.w, h: def.h, searchTime: def.t, progress: 0, searched: false, gone: false, content: null, forced: false, seed: irnd(1, 99999) });
+    }
+    room.cabins = L.cabins.map(cb => {
+      const st = z2Stops(cb).map(i => STOPS[i]);
+      const sp = { id: cb.id, x: cb.c * TS, stopsAll: cb.fault === 'short' ? st.concat([STOPS[z2Reach(cb)]]) : st, stopsShort: st, restY: st[0], lp: null,
+        tubeY0: Math.max(0, STOPS[z2Reach(cb)] - 64), tubeY1: st[0] + 6 };
+      if (cb.fault) {
+        const lp = sp.lp = { type: cb.fault, solved: false, countdown: 0, pending: false, hasFuse: false, goalY: STOPS[z2Reach(cb)], time: cb.time || 0, flip: cb.fault === 'gear' && rng() < 0.5 };
+        if (cb.fault === 'fuse') {
+          const r = LEVEL_ROWS[z2Stops(cb)[0]], c = this.freeCol(room, r, [cb.c - 2, cb.c + 3, cb.c - 3, cb.c + 4, cb.c - 4, cb.c + 5]);
+          lp.box = { x: (c !== undefined ? c : cb.c - 2) * TS, floorY: r * TS };
+          const fs = room.furniture.filter(f => f.floorY === LEVEL_ROWS[cb.fuseLv] * TS && !this.inGoal(room, f));
+          const f = pick(fs.length ? fs : room.furniture.filter(f => f.floorY === LEVEL_ROWS[cb.fuseLv] * TS));
+          if (f) f.fuse = true;
+        }
+        if (cb.fault === 'lever') {
+          const r = LEVEL_ROWS[cb.lever.lv], d = [0, 1, -1, 2, -2, 3, -3].map(k => cb.lever.c + k);
+          const c = this.freeCol(room, r, d.filter(c => !L.walls.some(w => w.lv === cb.lever.lv && Math.abs(w.c - c) <= 1)));
+          lp.lever = { x: (c !== undefined ? c : cb.lever.c) * TS, floorY: r * TS };
+        }
+      }
+      return sp;
+    });
+  },
   distribute() {
     const R_ = this.rooms;
     // zone 1: 20 chess pieces, 4 per room (rooms 1-5)
@@ -857,7 +923,13 @@ const WorldManager = {
       for (let i = 0; i < 4; i++) fs[i].content = { type: 'chess', piece: pieces[(n - 1) * 4 + i] };
     }
     // zone 2: one clue per room 7-11, inside its specific object
-    for (const n in ZONE2_CLUES) { const f = R_[n].furniture.find(f => f.forced); f.content = { type: 'clue', zone: 2, key: +n, item: ZONE2_CLUES[n].item, text: ZONE2_CLUES[n].text }; }
+    { const nums = shuffle(Z2_NUMBERS.slice()), extra = pick([7, 8, 9, 10, 11]);
+      [7, 8, 9, 10, 11, extra].forEach((n, i) => {
+        const room = R_[n], free = room.furniture.filter(f => !f.content && !f.fuse);
+        const goal = free.filter(f => this.inGoal(room, f)), high = free.filter(f => f.floorY <= LEVEL_ROWS[2] * TS);
+        const f = pick(goal.length ? goal : high.length ? high : free);
+        if (f) f.content = { type: 'number', value: nums[i] };
+      }); }
     // zone 3 / zone 4 fragments
     const z3 = shuffle(ZONE3_FRAGS.map((t, i) => ({ t, i })));
     const z3rooms = [13, 14, 15, 16, 17, 17];
@@ -895,7 +967,8 @@ const WorldManager = {
     if (stairs) for (let c = stairs.c - 1; c <= stairs.c + 2; c++) reserved.add(c);
     if (special) for (let c = 4; c <= 10; c++) reserved.add(c);
     const pits = [];
-    const nP = (n === 1 || special) ? 0 : irnd(0, zone >= 3 ? 2 : 1);
+    const LAY = Z2_LAYOUTS[n] || null;
+    const nP = (n === 1 || special || LAY) ? 0 : irnd(0, zone >= 3 ? 2 : 1);
     const zonesG = shuffle([[5, 10], [19, 24]]);
     for (let i = 0; i < nP; i++) {
       const z = zonesG[i], w = irnd(2, 3), s = irnd(z[0], z[1] - w + 1);
@@ -904,7 +977,12 @@ const WorldManager = {
       for (let c = s; c < s + w; c++) T[15][c] = 0;
       pits.push({ c0: s, c1: s + w - 1 });
     }
-    for (let li = 1; li < LEVEL_ROWS.length; li++) {
+    if (LAY) {                                    // zone 2: solid decks, holes only where a cabin travels, splitting walls
+      for (let li = 1; li < 4; li++) for (let c = 1; c < COLS - 1; c++) T[LEVEL_ROWS[li]][c] = 1;
+      for (const cb of LAY.cabins) for (let li = z2Stops(cb)[0] + 1; li <= z2Reach(cb); li++) { T[LEVEL_ROWS[li]][cb.c] = 0; T[LEVEL_ROWS[li]][cb.c + 1] = 0; }
+      for (const w of LAY.walls) for (let r = LEVEL_ROWS[w.lv] - 3; r < LEVEL_ROWS[w.lv]; r++) T[r][w.c] = 1;
+    }
+    for (let li = 1; li < LEVEL_ROWS.length && !LAY; li++) {
       const r = LEVEL_ROWS[li];
       for (let c = 1; c < COLS - 1; c++) T[r][c] = 1;
       T[r][14] = 0; T[r][15] = 0;
@@ -916,7 +994,7 @@ const WorldManager = {
       for (let c = 17; c < COLS - 1; c++) T[11][c] = 1;
     }
     const sol = (c, r) => r >= 0 && r < ROWS && c >= 0 && c < COLS && T[r][c] === 1;
-    const groundBad = (r, c) => r === 15 && reserved.has(c);
+    const groundBad = (r, c) => (r === 15 && reserved.has(c)) || (LAY && z2NearShaft(LAY, c));
     // spike traps
     const traps = [], tcands = [];
     for (let li = 0; li < 4; li++) {
@@ -935,14 +1013,15 @@ const WorldManager = {
     let terminal = null;
     if (!isFinal) for (const c of shuffle([5, 6, 7, 8, 9, 10, 19, 20, 21, 22, 23, 24])) {
       if (reserved.has(c) || reserved.has(c - 1) || reserved.has(c + 1)) continue;
+      if (LAY && (z2NearShaft(LAY, c - 1) || z2NearShaft(LAY, c + 1))) continue;
       if (sol(c, 15) && sol(c - 1, 15) && sol(c + 1, 15) && !sol(c, 14) && !traps.some(t => t.r === 15 && Math.abs(t.c - c) <= 1)) {
         terminal = { c, x: c * TS, floorY: 240, num: irnd(10, 99), snoozeUsed: false }; break;
       }
     }
     // searchable furniture
     const furniture = [];
-    const forcedType = ZONE2_CLUES[n] ? ZONE2_CLUES[n].type : null;
-    const target = isFinal ? 0 : (special ? 4 : (n <= 5 ? 8 : irnd(6, 8)));
+    const forcedType = null;
+    const target = isFinal ? 0 : (special ? 4 : (n <= 5 ? 8 : LAY ? 9 : irnd(6, 8)));
     for (let a = 0; a < 900 && furniture.length < target; a++) {
       // every level (ground, L1, L2, L3) gets at least one searchable object before the rest are scattered
       const missing = [0, 1, 2, 3].filter(l => !furniture.some(f => f.floorY === LEVEL_ROWS[l] * TS));
@@ -999,7 +1078,7 @@ const WorldManager = {
     else if (isFinal) spec = { kind: 'reactor', x: 6 * TS, floorY: 240, w: 32, h: 34, searchTime: 2.5, progress: 0 };
     const st = stairs ? { to: stairs.to, dir: stairs.dir, name: stairs.name, x: stairs.c * TS, floorY: 240, w: 32 } : null;
     return {
-      n, zone, isFinal, isStart: n === 1, isLab: false, hasL, hasR, exits, tiles: T, pits, traps, furniture, robots, terminal,
+      n, zone, isFinal, isStart: n === 1, isLab: false, hasL, hasR, exits, tiles: T, pits, traps, furniture, robots, terminal, layout: LAY,
       detector: null, stairs: st, special: spec, solved: false, liftY: isFinal ? 240 : STOPS[irnd(1, 3)],
       pal: isFinal ? PALETTES[5] : (zone === 1 ? ZONE1_PAL : PALETTES[(zone - 1 + (n % 2)) % 5]),
       name: isFinal ? 'FINAL ROOM 31' : 'ROOM ' + n, seed: irnd(1, 1e9), visited: false, bg: null
@@ -1238,6 +1317,19 @@ function renderChessHall(room) {
   return cv;
 }
 
+/* glass lift tubes: full height for the central lift, or each zone 2 cabin's own span */
+function drawTubes(g, room, a) {
+  const tubes = room.cabins ? room.cabins.map(c => [c.x, c.tubeY0, c.tubeY1, c.id]) : [[SHAFT_X, 0, ROOM_H, '']];
+  for (const [x, y0, y1, id] of tubes) {
+    const h = y1 - y0;
+    g.fillStyle = 'rgba(140,230,255,' + a + ')'; g.fillRect(x, y0, SHAFT_W, h);
+    R(x, y0, 1, h, '#5fa8c0', g); R(x + SHAFT_W - 1, y0, 1, h, '#5fa8c0', g);
+    R(x + 4, y0, 1, h, 'rgba(255,255,255,0.13)', g); R(x + 7, y0, 1, h, 'rgba(255,255,255,0.06)', g);
+    for (let y = y0; y < y1; y += 12) R(x + 1, y, SHAFT_W - 2, 1, 'rgba(160,240,255,0.10)', g);
+    if (id) { R(x, y0, SHAFT_W, 3, '#3a4452', g); drawText(id, x + SHAFT_W / 2, y0 + 4, '#9fd0ff', 1, 'center', g); }
+  }
+}
+
 /* ------------------------------ ROOM BACKGROUND RENDER ------------------------------ */
 function renderRoomBG(room) {
   if (GameEngine.modern && room.n !== 6 && !room.noShaft && !room.isFinal) return renderModernBG(room);
@@ -1296,10 +1388,7 @@ function renderRoomBG(room) {
   }
   // tubular lift shaft (glass tube)
   if (!room.noShaft) {
-  g.fillStyle = 'rgba(140,230,255,0.07)'; g.fillRect(SHAFT_X, 0, SHAFT_W, ROOM_H);
-  R(SHAFT_X, 0, 1, ROOM_H, '#5fa8c0', g); R(SHAFT_X + SHAFT_W - 1, 0, 1, ROOM_H, '#5fa8c0', g);
-  R(SHAFT_X + 4, 0, 1, ROOM_H, 'rgba(255,255,255,0.13)', g); R(SHAFT_X + 7, 0, 1, ROOM_H, 'rgba(255,255,255,0.06)', g);
-  for (let y = 0; y < ROOM_H; y += 12) R(SHAFT_X + 1, y, SHAFT_W - 2, 1, 'rgba(160,240,255,0.10)', g);
+  drawTubes(g, room, 0.07);
   }
   // tiles
   for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) {
@@ -1584,65 +1673,70 @@ function drawPuppet(x, y, facing, ps, rot, mode, pivotY, grounded) {
 }
 
 /* ------------------------------ LIFT ------------------------------ */
-const Lift = {
-  y: 240, target: 240, prevY: 240, moving: false, rider: false, exit: 0,
-  reset(y) { this.y = this.target = this.prevY = y; this.moving = false; this.rider = false; this.exit = 0; AudioManager.liftOn(false); },
-  contains(x) { return x >= SHAFT_X - 1 && x <= SHAFT_X + SHAFT_W + 1; },
-  puzzle() { const r = GameEngine.room, lp = r && r.liftPuzzle; return lp && !lp.solved ? lp : null; },
+// One cabin per lift shaft. Most rooms have a single central cabin; zone 2 rooms have several, each serving part of the room.
+const CabinProto = {
+  reset(y) { this.y = this.target = this.prevY = y; this.moving = false; this.rider = false; },
+  contains(x) { return x >= this.x - 1 && x <= this.x + SHAFT_W + 1; },
+  edge(gx) { return gx === this.x || gx === this.x + SHAFT_W; },
+  puzzle() { const lp = this.lp; return lp && !lp.solved ? lp : null; },
+  get stops() { const lp = this.puzzle(); return lp && lp.type === 'short' ? this.stopsShort : this.stopsAll; },
+  bottom() { return this.stops[0]; },
+  top() { const s = this.stops; return s[s.length - 1]; },
   refuse(t, c) { const p = PlayerController.p; GameEngine.float(t, p.x, p.y - 36, c || '#ff9a60'); AudioManager.denied(); return false; },
   // a sabotaged lift answers its cabin buttons differently; returns true/false when handled, undefined for normal service
   puzzlePress(d) {
     const lp = this.puzzle(); if (!lp) return undefined;
-    const i = STOPS.indexOf(this.y);
+    const st = this.stops, i = st.indexOf(this.y);
     if (lp.type === 'fuse') return this.refuse('NO POWER - THE FUSE IS MISSING');
     if (lp.type === 'lever') return this.refuse('CABIN PANEL DEAD - FIND THE REMOTE LEVER');
     if (lp.type === 'gear') {
       const step = (d > 0) !== !!lp.flip ? 2 : -1, j = i + step;
-      if (j < 0 || j >= STOPS.length) return this.refuse('GEARBOX JAMMED: CANNOT GO ' + (step > 0 ? 'UP 2 FLOORS' : 'DOWN 1 FLOOR'));
-      this.start(STOPS[j], true, 0);
+      if (j < 0 || j >= st.length) return this.refuse('GEARBOX JAMMED: CANNOT GO ' + (step > 0 ? 'UP 2 FLOORS' : 'DOWN 1 FLOOR'));
+      this.start(st[j], true);
       const p = PlayerController.p; GameEngine.float(step > 0 ? 'GEARBOX: UP 2 FLOORS' : 'GEARBOX: DOWN 1 FLOOR', p.x, p.y - 36, '#ffd34a');
       return true;
     }
-    if (lp.type === 'short' && d > 0 && i >= 2) return this.refuse('END OF THE CABLE - JUMP FROM THE CABIN ROOF!', '#9fd0ff');
+    if (lp.type === 'short' && d > 0 && i === st.length - 1) return this.refuse('END OF THE CABLE - JUMP FROM THE CABIN ROOF!', '#9fd0ff');
     return undefined;
   },
   goUp() {
-    const i = STOPS.indexOf(this.y); if (i < 0 || this.moving) return false;
+    const st = this.stops, i = st.indexOf(this.y); if (i < 0 || this.moving) return false;
     const pz = this.puzzlePress(1); if (pz !== undefined) return pz;
-    if (i < STOPS.length - 1) { this.start(STOPS[i + 1], true, 0); return true; }
-    GameEngine.float('TOP OF THE COMPLEX', PlayerController.p.x, PlayerController.p.y - 36, '#9fd0ff');
-    AudioManager.denied(); return false;
+    if (i < st.length - 1) { this.start(st[i + 1], true); return true; }
+    return this.refuse(this.y === STOPS[3] ? 'TOP OF THE COMPLEX' : 'TOP OF THIS LIFT', '#9fd0ff');
   },
   goDown() {
-    const i = STOPS.indexOf(this.y); if (i < 0 || this.moving) return false;
+    const st = this.stops, i = st.indexOf(this.y); if (i < 0 || this.moving) return false;
     const pz = this.puzzlePress(-1); if (pz !== undefined) return pz;
-    if (i > 0) { this.start(STOPS[i - 1], true, 0); return true; }
-    GameEngine.float('LOWEST LEVEL', PlayerController.p.x, PlayerController.p.y - 36, '#9fd0ff');
-    AudioManager.denied(); return false;
+    if (i > 0) { this.start(st[i - 1], true); return true; }
+    return this.refuse(this.y === STOPS[0] ? 'LOWEST LEVEL' : 'BOTTOM OF THIS LIFT', '#9fd0ff');
   },
   call(y) {
     if (this.moving || this.y === y) return;
     const lp = this.puzzle();
     if (lp && lp.type === 'fuse') { this.refuse('NO POWER - THE FUSE IS MISSING'); return; }
     if (lp && lp.type === 'lever') { this.refuse('CALL PANEL DEAD - FIND THE REMOTE LEVER'); return; }
-    if (lp && lp.type === 'gear' && y !== 240) { this.refuse('CALL PANEL DEAD ON THIS FLOOR'); return; }
-    if (lp && lp.type === 'short' && y < STOPS[2]) { this.refuse('THE CABLE DOES NOT REACH THIS FLOOR'); return; }
-    this.start(y, false, 0); GameEngine.float('LIFT CALLED', PlayerController.p.x, PlayerController.p.y - 36, '#9fd0ff'); },
-  start(t, rider, exit) { this.target = t; this.rider = rider; this.exit = exit; this.moving = true; AudioManager.liftOn(true); },
+    if (lp && lp.type === 'gear' && y !== this.bottom()) { this.refuse('CALL PANEL DEAD ON THIS FLOOR'); return; }
+    if (!this.stops.includes(y)) { this.refuse('THIS LIFT DOES NOT SERVE THIS FLOOR'); return; }
+    this.start(y, false); GameEngine.float('LIFT CALLED', PlayerController.p.x, PlayerController.p.y - 36, '#9fd0ff');
+  },
+  start(t, rider) { this.target = t; this.rider = rider; this.moving = true; AudioManager.liftOn(true); },
   update(dt) {
     this.prevY = this.y;
     if (!this.moving) return;
     const d = this.target - this.y, s = LIFT_SPEED * dt;
     if (Math.abs(d) <= s) {
-      this.y = this.target; this.moving = false; AudioManager.liftOn(false);
-      if (this.exit) { const e = this.exit; this.exit = 0; GameEngine.liftExit(e); }
-      else AudioManager.liftDing();
+      this.y = this.target; this.moving = false;
+      if (!Lift.anyMoving()) AudioManager.liftOn(false);
+      AudioManager.liftDing();
+      const lp = this.puzzle();                       // lever / gearbox lifts are repaired by riding them to their top
+      if (lp && (lp.type === 'lever' || lp.type === 'gear') && this.rider && this.y === this.top()) GameEngine.solveLiftPuzzle(lp);
     } else this.y += Math.sign(d) * s;
   },
   draw() {
-    if (GameEngine.room && GameEngine.room.noShaft) return;
-    const x = SHAFT_X, y = Math.round(this.y);
-    R(x + 15, -2, 2, y + 2, '#3d4a5a');                              // cable
+    const x = this.x, y = Math.round(this.y);
+    const cy0 = this.spec && this.spec.tubeY0 ? this.spec.tubeY0 : -2;
+    R(x + 15, cy0, 2, y - cy0, '#3d4a5a');                           // cable
     R(x, y, SHAFT_W, 5, '#7c8a9c'); R(x, y, SHAFT_W, 1, '#c8d4e2'); R(x, y + 4, SHAFT_W, 1, '#3a4452');
     for (let k = 0; k < 8; k++) R(x + k * 4, y + 1, 2, 2, k % 2 ? '#111' : '#e8b020');
     R(x + 2, y + 5, 4, 2, '#3a4452'); R(x + SHAFT_W - 6, y + 5, 4, 2, '#3a4452');
@@ -1650,6 +1744,37 @@ const Lift = {
     const lp = this.puzzle();
     R(x + 14, y + 5, 4, 2, this.moving ? (blink ? '#ff5' : '#a80') : lp ? (lp.type === 'fuse' ? '#400' : (blink ? '#f33' : '#600')) : '#3c6');
   }
+};
+// cabin specs of a room: zone 2 rooms have their own list, every other room one central cabin
+function roomCabinSpecs(room) {
+  if (room.noShaft) return [];
+  if (room.cabins) return room.cabins;
+  const lp = room.liftPuzzle;
+  return [{ id: 'A', x: SHAFT_X, stopsAll: STOPS, stopsShort: STOPS.slice(0, 3), lp, get restY() { return room.liftY; }, set restY(v) { room.liftY = v; } }];
+}
+const Lift = {
+  list: [],
+  load(room, ys) {
+    this.list = roomCabinSpecs(room).map((sp, i) => {
+      const c = Object.create(CabinProto);
+      c.spec = sp; c.x = sp.x; c.stopsAll = sp.stopsAll; c.stopsShort = sp.stopsShort || sp.stopsAll; c.lp = sp.lp || null;
+      c.label = room.cabins ? sp.id : '';
+      if (c.lp) c.lp.cab = c;
+      let y = ys && ys[i] !== undefined ? ys[i] : sp.restY;
+      if (!c.stops.includes(y)) y = c.bottom();
+      c.reset(y);
+      return c;
+    });
+    AudioManager.liftOn(false);
+  },
+  save(room) { for (const c of this.list) c.spec.restY = c.moving ? c.target : c.y; },
+  snapshot() { return this.list.map(c => c.moving ? c.target : c.y); },
+  get main() { return this.list[0] || null; },
+  anyMoving() { return this.list.some(c => c.moving); },
+  riding() { return this.list.find(c => c.moving && c.rider) || null; },
+  at(x) { return this.list.find(c => c.contains(x)) || null; },
+  update(dt) { for (const c of this.list) c.update(dt); },
+  draw() { for (const c of this.list) c.draw(); }
 };
 
 /* ------------------------------ TRAP MANAGER ------------------------------ */
@@ -1918,22 +2043,22 @@ const PlayerController = {
   },
   canCallLift() {
     const p = this.p;
-    if (GameEngine.room && GameEngine.room.noShaft) return false;
-    if (!p.onGround || p.onLift || Lift.moving) return false;
-    if (!STOPS.includes(Math.round(p.y)) || Math.abs(p.y - Math.round(p.y)) > 0.01) return false;
-    if (p.x < SHAFT_X - 22 || p.x > SHAFT_X + SHAFT_W + 22) return false;
-    return Lift.y !== Math.round(p.y);
+    if (!p.onGround || p.onLift) return null;
+    const y = Math.round(p.y); if (Math.abs(p.y - y) > 0.01) return null;
+    return Lift.list.find(c => !c.moving && c.stops.includes(y) && c.y !== y && p.x >= c.x - 22 && p.x <= c.x + SHAFT_W + 22) || null;
   },
+  cab() { return this.p.onLift ? Lift.at(this.p.x) : null; },
   updateGround(dt, dir) {
     const p = this.p;
-    if (Lift.moving && Lift.rider) { p.y = Lift.y; p.vx = 0; p.state = 'IDLE'; p.onLift = true; return; }
+    const rc = Lift.riding();
+    if (rc && rc.contains(p.x) && Math.abs(p.y - rc.y) < 3) { p.y = rc.y; p.vx = 0; p.state = 'IDLE'; p.onLift = true; return; }
     if (p.landT > 0) { p.landT -= dt; p.vx *= Math.pow(0.002, dt); this.moveX(dt); return; }
     const upP = Input.wasPressed('KeyW', 'ArrowUp'), upH = Input.isDown('KeyW', 'ArrowUp');
     const dnP = Input.wasPressed('KeyS', 'ArrowDown'), jumpP = Input.wasPressed('Space');
     const walk = Input.isDown('Shift');
     if (upP) {
-      if (p.onLift) { if (Lift.goUp()) { p.vx = 0; return; } }
-      else if (this.canCallLift()) Lift.call(Math.round(p.y));
+      if (p.onLift && this.cab()) { if (this.cab().goUp()) { p.vx = 0; return; } }
+      else if (this.canCallLift()) this.canCallLift().call(Math.round(p.y));
     }
     if (upP && !p.onLift && Math.abs(p.vx) < 60) {
       const tm = SecuritySystem.terminalAt(p);
@@ -1958,8 +2083,8 @@ const PlayerController = {
     if (dnP) {
       const stp = GameEngine.stairsAt(p);
       if (stp && !p.onLift) { GameEngine.useStairs(stp); return; }
-      if (p.onLift) { if (Lift.goDown()) { p.vx = 0; return; } }
-      else if (this.canCallLift()) Lift.call(Math.round(p.y));
+      if (p.onLift && this.cab()) { if (this.cab().goDown()) { p.vx = 0; return; } }
+      else if (this.canCallLift()) this.canCallLift().call(Math.round(p.y));
       else { const e = this.findHangDownEdge(); if (e) { this.startClimb(e, -1); return; } }
     }
     if (jumpP) { this.jump(dir); return; }
@@ -1995,7 +2120,7 @@ const PlayerController = {
   checkGround() {
     const p = this.p;
     p.onLift = false;
-    if (Lift.contains(p.x) && Math.abs(p.y - Lift.y) <= 1.5) { p.y = Lift.y; p.onLift = true; p.onGround = true; return true; }
+    for (const c of Lift.list) if (c.contains(p.x) && Math.abs(p.y - c.y) <= 1.5) { p.y = c.y; p.onLift = true; p.onGround = true; return true; }
     p.onGround = solidAt(p.x - 4, p.y + 1) || solidAt(p.x + 4, p.y + 1);
     return p.onGround;
   },
@@ -2039,7 +2164,7 @@ const PlayerController = {
       for (let r = Math.ceil(p.y / TS - 1e-6); r * TS <= ny; r++) {
         if (this.rowFloor(r, p.x)) { ny = r * TS; landed = true; break; }
       }
-      if (!landed && Lift.contains(p.x) && p.y <= Lift.prevY + 1 && ny >= Lift.y) { ny = Lift.y; landed = true; }
+      if (!landed) for (const c of Lift.list) if (c.contains(p.x) && p.y <= c.prevY + 1 && ny >= c.y) { ny = c.y; landed = true; break; }
     }
     p.y = ny;
     p.minY = Math.min(p.minY, p.y);
@@ -2063,13 +2188,15 @@ const PlayerController = {
     p.state = Math.abs(p.vx) > 4 ? 'RUN' : 'IDLE'; p.t = 0;
   },
   // sabotaged lift: the glass tube edges can't be grabbed, except (cable-too-short rooms) with a jump from the cabin roof
+  // zone 2 rooms: no tube edge can ever be grabbed
   shaftBlocked(gx) {
-    if (gx !== SHAFT_X && gx !== SHAFT_X + SHAFT_W) return false;
-    const lp = Lift.puzzle();
-    return !!lp && !(lp.type === 'short' && this.p.fromLift);
+    const c = Lift.list.find(c => c.edge(gx)); if (!c) return false;
+    const lp = c.puzzle();
+    if (lp && lp.type === 'short' && this.p.fromLift && this.p.fromCab === c) return false;
+    return !!lp || !!(GameEngine.room && GameEngine.room.cabins);
   },
   shaftLiftNear(gx, cy) {
-    return (gx === SHAFT_X || gx === SHAFT_X + SHAFT_W) && Lift.y >= cy - 6 && Lift.y <= cy + 42;
+    return Lift.list.some(c => c.edge(gx) && c.y >= cy - 6 && c.y <= cy + 42);
   },
   tryGrab(prevY) {
     const p = this.p;
@@ -2091,7 +2218,7 @@ const PlayerController = {
     const p = this.p;
     let best = ROOM_H + 64;
     for (let r = Math.ceil(p.y / TS - 1e-6); r < ROWS; r++) if (this.rowFloor(r, p.x)) { best = r * TS; break; }
-    if (Lift.contains(p.x) && Lift.y >= p.y && Lift.y < best) best = Lift.y;
+    for (const c of Lift.list) if (c.contains(p.x) && c.y >= p.y && c.y < best) best = c.y;
     return best;
   },
   stopScream(fade) { const p = this.p; if (p && p.scream) { if (p.scream.stop) p.scream.stop(fade); p.scream = null; } },
@@ -2116,7 +2243,7 @@ const PlayerController = {
       if (!cand || Math.abs(cand.hx - p.x) > 14) continue;
       const c = Math.floor(cand.hx / TS);
       if (this.colBlocked(c, p.y - PH + 1, p.y - 1) || this.colBlocked(Math.floor((cand.hx + PW) / TS), p.y - PH + 1, p.y - 1) || this.colBlocked(Math.floor((cand.hx - PW) / TS), p.y - PH + 1, p.y - 1)) continue;
-      if (!this.rowFloor(Math.round(p.y / TS), cand.hx) && !(p.onLift && Lift.contains(cand.hx))) continue;
+      if (!this.rowFloor(Math.round(p.y / TS), cand.hx) && !(p.onLift && Lift.at(cand.hx))) continue;
       if (!best || Math.abs(cand.hx - p.x) < Math.abs(best.hx - p.x)) best = cand;
     }
     return best;
@@ -2124,7 +2251,7 @@ const PlayerController = {
   jump(dir) {
     const p = this.p;
     const speed = Math.abs(p.vx);
-    p.fromLift = p.onLift;
+    p.fromLift = p.onLift; p.fromCab = p.onLift ? Lift.at(p.x) : null;
     const Lg0 = speed <= 70 && dir === 0 ? this.findLedgeAbove() : null;
     p.onLift = false; p.onGround = false;
     if (speed > 70) {
@@ -2533,11 +2660,9 @@ const ProtocolScreen = {
     if (lock > 0) { drawText('CONSOLE LOCKED: ' + Math.ceil(lock) + ' S', 240, y, '#ff6060', 1, 'center'); y += 11; }
     this.out.forEach(l => { drawText(l, 240, y, /DENIED|ERROR|LOCKED FOR|MISMATCH|REQUIRED/.test(l) ? '#ff7070' : GREEN, 1, 'center'); y += 10; });
     R(20, 146, 440, 1, GREEN_D);
-    const clues = G.notes.filter(n => /BLOCK|CHECKSUM/.test(n));
-    drawText('DATA RECOVERED IN ZONE 2 (' + clues.length + '/5):', 22, 151, '#9fd0ff');
-    let cy = 162;
-    if (!clues.length) drawText('NO CLUES YET. SEARCH ROOMS 7 TO 11.', 30, cy, GREEN_D);
-    clues.forEach(c => wrapText(c, 72).forEach(l => { if (cy < 240) drawText(l, 26, cy, '#8adca0'); cy += 9; }));
+    drawText('NUMBERS RECOVERED IN ZONE 2, IN THE ORDER FOUND (' + G.z2nums.length + '/6):', 22, 151, '#9fd0ff');
+    if (!G.z2nums.length) drawText('NONE YET. SEARCH THE ROOMS 7 TO 11.', 30, 166, GREEN_D);
+    else drawText(G.z2nums.map(v => String(v).padStart(2, '0')).join('   '), 240, 166, '#c8ffd4', 2, 'center');
     for (let yy = 11; yy < 245; yy += 2) R(13, yy, 454, 1, 'rgba(0,0,0,0.16)');
     R(120, 256, 100, 14, solved ? '#0a2a10' : '#0a3a1a'); outline(120, 256, 100, 14, GREEN); drawText('[ EXECUTE ]', 170, 260, GREEN, 1, 'center');
     R(260, 256, 100, 14, '#1a1010'); outline(260, 256, 100, 14, '#ff8080'); drawText('LOG OFF', 310, 260, '#ff9090', 1, 'center');
@@ -2902,6 +3027,8 @@ const PocketComputer = {
       head('CHESS PIECES FOUND (' + G.chessFound.length + '/20):');
       const pcs = G.chessFound.map(p => (p[0] === 'w' ? 'W.' : 'B.') + PIECE_NAME[p[1]]).join(' ');
       line(pcs || 'NONE YET.', GREEN_D); y += 3;
+      head('PROTOCOL NUMBERS, IN THE ORDER FOUND (' + G.z2nums.length + '/6):');
+      line(G.z2nums.length ? G.z2nums.join('  ') : 'NONE YET.', G.z2nums.length ? '#ffd34a' : GREEN_D); y += 3;
       head('NOTES & CLUES:');
       if (!G.notes.length) line('NONE YET.', GREEN_D);
       G.notes.forEach(n => line(n));
@@ -3136,10 +3263,12 @@ const SecuritySystem = {
     const room = GameEngine.room, G = GameEngine;
     switch (o.id) {
       case 'lift':
-        if (Lift.moving) this.say(['LIFT PLATFORM IN MOTION.', 'PLEASE WAIT.'], false);
-        else if (Lift.puzzle() && Lift.puzzle().type === 'fuse') this.say(['LIFT HAS NO POWER.', 'A FUSE IS MISSING.'], false);
-        else if (Lift.y === 240) this.say(['LIFT PLATFORM ALREADY', 'AT GROUND LEVEL.'], true);
-        else { Lift.start(240, false, 0); this.say(['LIFT PLATFORM RESET', 'TO GROUND LEVEL.'], true); }
+        { const c = Lift.main;
+        if (!c) this.say(['NO LIFT IN THIS ROOM.'], false);
+        else if (c.moving) this.say(['LIFT PLATFORM IN MOTION.', 'PLEASE WAIT.'], false);
+        else if (c.puzzle() && c.puzzle().type === 'fuse') this.say(['LIFT HAS NO POWER.', 'A FUSE IS MISSING.'], false);
+        else if (c.y === c.bottom()) this.say(['LIFT PLATFORM ALREADY', 'AT ITS LOWEST STOP.'], true);
+        else { c.start(c.bottom(), false); this.say(['LIFT PLATFORM RESET', 'TO ITS LOWEST STOP.'], true); } }
         break;
       case 'robots':
         if (DevCheat.on) {                                                                // DEV_CHEAT
@@ -3634,7 +3763,7 @@ const GameEngine = {
   gas: { level: 0, active: false, sirenT: 0 }, snoozeT: 0,
   deathT: 0, deathPhase: 0, penaltyT: 0, endT: 0, robotFreeze: 0, fx: [],
   doors: { D1: false, D2: false, D3: false, D4: false }, keys: { 1: false, 2: false, 3: false, 4: false, master: false },
-  finalOpen: false, chessFound: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, prof: null, greeted: false,
+  finalOpen: false, chessFound: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], prof: null, greeted: false,
   seen: { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() }, snoozeUsed: {},
   markSeen(cid, it) {
     const k = { lift: 'L' + it.shaft, computer: it.id, door: it.id, vwt: 'VWT', roomdoor: 'R' + it.room, finaldoor: 'F31' }[it.kind];
@@ -3646,7 +3775,7 @@ const GameEngine = {
     WorldManager.generate((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
     this.time = TIME_TOTAL; this.deaths = 0; this.paused = false; this.note = null; this.floaters = []; this.flash = null; this.shake = 0;
     this.doors = { D1: false, D2: false, D3: false, D4: false }; this.keys = { 1: false, 2: false, 3: false, 4: false, master: false };
-    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.greeted = false; this.room = null;
+    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.greeted = false; this.room = null;
     ComputerTerminal.locks = {}; CorridorScene.doorAnim = {}; CorridorScene.liftAnim = {};
     this.seen = { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() };
     PlayerController.spawn(24, 240, 1);
@@ -3668,10 +3797,10 @@ const GameEngine = {
     room.visited = true;
     if (!room.bg) room.bg = renderRoomBG(room);
     TrapManager.load(room); RobotAI.load(room); Particles.clear(); this.floaters = [];
-    Lift.reset(room.liftY);
-    if (room.liftPuzzle) { room.liftPuzzle.countdown = 0; room.liftPuzzle.pending = false; }
+    Lift.load(room);
+    for (const lp of this.liftPuzzles()) { lp.countdown = 0; lp.pending = false; }
     PlayerController.spawn(entry.x, entry.y, entry.facing);
-    this.entry = { x: entry.x, y: entry.y, facing: entry.facing, liftY: room.liftY };
+    this.entry = { x: entry.x, y: entry.y, facing: entry.facing, cabY: Lift.snapshot() };
     this.seen.rooms.add(n);
     this.robotFreeze = 1.5; this.snoozeT = 0;
     if (room.detector && !room.detector.active) { room.detector.active = true; room.detector.offT = 0; if (room.switch) { room.switch.on = true; room.switch.anim = undefined; } }
@@ -3686,7 +3815,7 @@ const GameEngine = {
   enterRoomFromCorridor(n) { this.enterRoom(n, { x: 7, y: 240, facing: 1 }); },
   leaveRoom(side) {
     const ex = this.room.exits[side];
-    this.room.liftY = Lift.moving ? (Lift.target >= 0 && Lift.target <= 240 ? Lift.target : 240) : Lift.y;
+    Lift.save(this.room);
     AudioManager.setHum(0); AudioManager.liftOn(false);
     if (this.gas.active) this.note = null;
     this.gas = { level: 0, active: false, sirenT: 0 };
@@ -3694,77 +3823,103 @@ const GameEngine = {
     else CorridorScene.enter(ex.corr, ex.x, side === 'L' ? -1 : 1);
   },
   /* ---------- lift puzzles ---------- */
+  liftPuzzles() { return Lift.list.map(c => c.lp).filter(Boolean); },
   liftGadgetAt(p) {
-    const lp = this.room && this.room.liftPuzzle; if (!lp || p.onLift) return null;
-    const g = lp.box || lp.lever;
-    return g && Math.abs(p.y - g.floorY) < 1 && Math.abs(p.x - (g.x + 8)) < 11 ? g : null;
+    if (p.onLift || this.scene !== 'room') return null;
+    for (const lp of this.liftPuzzles()) for (const g of [lp.box, lp.lever])
+      if (g && Math.abs(p.y - g.floorY) < 1 && Math.abs(p.x - (g.x + 8)) < 11) return { lp, g };
+    return null;
   },
-  useLiftGadget(g) {
-    const lp = this.room.liftPuzzle, p = PlayerController.p;
+  useLiftGadget({ lp, g }) {
+    const p = PlayerController.p, c = lp.cab;
     if (g === lp.box) {
       if (lp.solved) { this.float('POWER IS ON', p.x, p.y - 36, '#7cfc9a'); AudioManager.click(); return; }
       if (!lp.hasFuse) { this.float('FUSE MISSING - SEARCH THE ROOM', p.x, p.y - 36, '#ff9a60'); AudioManager.denied(); return; }
-      lp.solved = true; AudioManager.termOk(); AudioManager.liftDing(); Particles.sparks(g.x + 8, g.floorY - 22, 14, true);
+      AudioManager.liftDing(); Particles.sparks(g.x + 8, g.floorY - 22, 14, true);
       this.float('POWER RESTORED', p.x, p.y - 36, '#7cfc9a');
-      this.notify('FUSE INSERTED. LIFT POWER RESTORED!', '#7cfc9a', 3);
+      this.solveLiftPuzzle(lp, 'FUSE INSERTED. LIFT ' + this.cabName(c) + 'POWER RESTORED!');
       return;
     }
     if (lp.solved) { this.float('LIFT ALREADY REPAIRED', p.x, p.y - 36, '#7cfc9a'); AudioManager.click(); return; }
-    if (lp.countdown > 0 || lp.pending || Lift.moving) { this.float('PLEASE WAIT...', p.x, p.y - 36, '#9fd0ff'); AudioManager.click(); return; }
+    if (lp.countdown > 0 || lp.pending || c.moving) { this.float('PLEASE WAIT...', p.x, p.y - 36, '#9fd0ff'); AudioManager.click(); return; }
     g.anim = 0; AudioManager.click();
-    if (Lift.y !== 240) { Lift.start(240, false, 0); lp.pending = true; this.notify('REMOTE LEVER: CABIN RETURNING TO THE GROUND FLOOR...', '#9fd0ff', 3); }
+    if (c.y !== c.bottom()) { c.start(c.bottom(), false); lp.pending = true; this.notify('REMOTE LEVER: LIFT ' + this.cabName(c) + 'RETURNING TO ITS LOWEST STOP...', '#9fd0ff', 3); }
     else this.startLiftCountdown(lp);
   },
+  cabName(c) { return Lift.list.length > 1 ? c.label + ' ' : ''; },
   startLiftCountdown(lp) {
-    lp.countdown = LIFT_RACE_TIME;
+    const t = lp.time || LIFT_RACE_TIME;
+    lp.countdown = t;
     AudioManager.tone('square', 660, 880, 0.12, 0.06);
-    this.notify('REMOTE LEVER PULLED! THE CABIN LEAVES THE GROUND FLOOR FOR THE TOP IN ' + LIFT_RACE_TIME + ' SECONDS. GET ON IT!', '#ffd34a', 3.5);
+    this.notify('REMOTE LEVER PULLED! LIFT ' + this.cabName(lp.cab) + 'LEAVES FOR ITS TOP STOP IN ' + t + ' SECONDS. GET ON IT!', '#ffd34a', 3.5);
+  },
+  solveLiftPuzzle(lp, msg) {
+    if (lp.solved) return;
+    lp.solved = true; AudioManager.termOk();
+    const n = this.cabName(lp.cab);
+    this.notify(msg || { lever: 'MANUAL OVERRIDE ENGAGED - LIFT ' + n + 'CONTROLS RESTORED.',
+      short: 'SPARE CABLE ENGAGED - LIFT ' + n + 'NOW REACHES THIS FLOOR.',
+      gear: 'GEARBOX RESET - LIFT ' + n + 'WORKS NORMALLY AGAIN.' }[lp.type], '#7cfc9a', 4);
   },
   updateLiftPuzzle(dt) {
-    const lp = this.room.liftPuzzle, p = PlayerController.p;
-    if (!lp || lp.solved || p.dead) return;
-    if (lp.type === 'lever') {
-      if (lp.pending && !Lift.moving && Lift.y === 240) { lp.pending = false; this.startLiftCountdown(lp); }
-      if (lp.countdown > 0) {
-        const before = Math.ceil(lp.countdown); lp.countdown -= dt;
-        if (Math.ceil(lp.countdown) !== before && lp.countdown > 0) AudioManager.tone('square', 1200, 1200, 0.05, 0.05);
-        if (lp.countdown <= 0) {
-          lp.countdown = 0;
-          const rider = p.onLift && p.onGround && (p.state === 'IDLE' || p.state === 'RUN');
-          if (rider) { p.vx = 0; p.state = 'IDLE'; }
-          Lift.start(STOPS[3], rider, 0);
-          if (!rider) this.notify('TOO LATE! THE CABIN LEFT WITHOUT YOU. PULL THE LEVER AGAIN.', '#ff9a60', 3);
+    const p = PlayerController.p;
+    if (p.dead) return;
+    for (const lp of this.liftPuzzles()) {
+      if (lp.solved) continue;
+      const c = lp.cab;
+      if (lp.type === 'lever') {
+        if (lp.pending && !c.moving && c.y === c.bottom()) { lp.pending = false; this.startLiftCountdown(lp); }
+        if (lp.countdown > 0) {
+          const before = Math.ceil(lp.countdown); lp.countdown -= dt;
+          if (Math.ceil(lp.countdown) !== before && lp.countdown > 0) AudioManager.tone('square', 1200, 1200, 0.05, 0.05);
+          if (lp.countdown <= 0) {
+            lp.countdown = 0;
+            const rider = p.onLift && p.onGround && c.contains(p.x) && Math.abs(p.y - c.y) < 2 && (p.state === 'IDLE' || p.state === 'RUN');
+            if (rider) { p.vx = 0; p.state = 'IDLE'; }
+            c.start(c.top(), rider);
+            if (!rider) this.notify('TOO LATE! THE CABIN LEFT WITHOUT YOU. PULL THE LEVER AGAIN.', '#ff9a60', 3);
+          }
         }
       }
-    }
-    if (lp.type !== 'fuse' && p.onGround && Math.abs(p.y - STOPS[3]) < 1) {
-      lp.solved = true; AudioManager.termOk();
-      this.notify({ lever: 'TOP LEVEL REACHED. MANUAL OVERRIDE ENGAGED - LIFT CONTROLS RESTORED.',
-        short: 'TOP LEVEL REACHED. SPARE CABLE ENGAGED - THE LIFT NOW SERVES EVERY FLOOR.',
-        gear: 'TOP LEVEL REACHED. GEARBOX RESET - THE LIFT WORKS NORMALLY AGAIN.' }[lp.type], '#7cfc9a', 4);
+      if (lp.type === 'short' && p.onGround && !p.onLift && Math.abs(p.y - lp.goalY) < 1 && Math.abs(p.x - (c.x + SHAFT_W / 2)) < 40) this.solveLiftPuzzle(lp);
     }
   },
-  drawLiftGadget(lp) {
+  drawLiftGadgets() {
     const t = this.t;
-    if (lp.box) {
-      const b = lp.box, x = b.x + 2, y = b.floorY - 34;
-      R(x, y, 12, 18, '#20242c'); outline(x, y, 12, 18, '#e8b020');
-      R(x + 5, y + 3, 3, 4, '#ffd34a'); R(x + 3, y + 7, 5, 2, '#ffd34a'); R(x + 4, y + 9, 3, 4, '#ffd34a');
-      R(x + 4, y + 14, 4, 2, lp.solved ? '#2f6' : ((Math.floor(t * 3) % 2) ? '#f22' : '#600'));
-      R(x + 5, y + 18, 2, 16, '#3a3f48');
-      drawText(lp.solved ? 'ON' : 'FUSE', x + 6, y - 10, lp.solved ? '#5cff7a' : '#ffb040', 1, 'center');
+    for (const lp of this.liftPuzzles()) {
+      const n = Lift.list.length > 1 ? lp.cab.label : '';
+      if (lp.box) {
+        const b = lp.box, x = b.x + 2, y = b.floorY - 34;
+        R(x, y, 12, 18, '#20242c'); outline(x, y, 12, 18, '#e8b020');
+        R(x + 5, y + 3, 3, 4, '#ffd34a'); R(x + 3, y + 7, 5, 2, '#ffd34a'); R(x + 4, y + 9, 3, 4, '#ffd34a');
+        R(x + 4, y + 14, 4, 2, lp.solved ? '#2f6' : ((Math.floor(t * 3) % 2) ? '#f22' : '#600'));
+        R(x + 5, y + 18, 2, 16, '#3a3f48');
+        drawText(lp.solved ? 'ON' : 'FUSE ' + n, x + 6, y - 10, lp.solved ? '#5cff7a' : '#ffb040', 1, 'center');
+      }
+      if (lp.lever) {
+        const w = lp.lever, x = w.x, y = w.floorY - 30;
+        if (w.anim !== undefined && w.anim < 1) w.anim = Math.min(1, w.anim + 0.06);
+        const down = lp.countdown > 0 || lp.pending ? 1 : (w.anim === undefined ? 0 : 1 - w.anim);
+        R(x + 3, y + 10, 10, 20, '#2a2e36'); outline(x + 3, y + 10, 10, 20, '#6aa0ff');
+        const ang = lerp(-0.7, 0.7, down), hx = x + 8 + Math.sin(ang) * 10, hy = y + 12 - Math.cos(ang) * 10;
+        for (let k = 0; k <= 5; k++) R(Math.round(lerp(x + 8, hx, k / 5)), Math.round(lerp(y + 12, hy, k / 5)), 2, 2, '#9aa4b2');
+        R(Math.round(hx) - 2, Math.round(hy) - 2, 5, 4, '#e02020');
+        R(x + 6, y + 22, 4, 3, lp.solved ? '#2f6' : (lp.countdown > 0 && (Math.floor(t * 6) % 2) ? '#ff5' : '#a80'));
+        drawText(lp.countdown > 0 ? Math.ceil(lp.countdown) + 'S' : 'LIFT ' + n, x + 8, y - 6, lp.countdown > 0 ? '#ffd34a' : '#9fd0ff', 1, 'center');
+      }
     }
-    if (lp.lever) {
-      const w = lp.lever, x = w.x, y = w.floorY - 30;
-      if (w.anim !== undefined && w.anim < 1) w.anim = Math.min(1, w.anim + 0.06);
-      const down = lp.countdown > 0 || lp.pending ? 1 : (w.anim === undefined ? 0 : 1 - w.anim);
-      R(x + 3, y + 10, 10, 20, '#2a2e36'); outline(x + 3, y + 10, 10, 20, '#6aa0ff');
-      const ang = lerp(-0.7, 0.7, down), hx = x + 8 + Math.sin(ang) * 10, hy = y + 12 - Math.cos(ang) * 10;
-      for (let k = 0; k <= 5; k++) R(Math.round(lerp(x + 8, hx, k / 5)), Math.round(lerp(y + 12, hy, k / 5)), 2, 2, '#9aa4b2');
-      R(Math.round(hx) - 2, Math.round(hy) - 2, 5, 4, '#e02020');
-      R(x + 6, y + 22, 4, 3, lp.solved ? '#2f6' : (lp.countdown > 0 && (Math.floor(t * 6) % 2) ? '#ff5' : '#a80'));
-      drawText(lp.countdown > 0 ? Math.ceil(lp.countdown) + 'S' : 'LIFT', x + 8, y - 6, lp.countdown > 0 ? '#ffd34a' : '#9fd0ff', 1, 'center');
-    }
+  },
+  liftHint() {
+    const lps = this.liftPuzzles();
+    const lp = lps.find(l => !l.solved && l.type === 'lever' && l.countdown > 0) || lps.find(l => !l.solved);
+    if (!lp) return null;
+    const n = Lift.list.length > 1 ? 'LIFT ' + lp.cab.label : 'LIFT';
+    let t;
+    if (lp.type === 'fuse') t = n + (lp.hasFuse ? ': FUSE IN HAND - PLUG IT INTO ITS FUSE BOX' : ': NO POWER - SEARCH THE ROOM FOR A SPARE FUSE');
+    else if (lp.type === 'lever') t = lp.countdown > 0 ? n + ' LEAVES FOR ITS TOP STOP IN ' + Math.ceil(lp.countdown) + 'S - GET ON IT!' : n + ': CABIN PANEL DEAD - FIND ITS REMOTE LEVER';
+    else if (lp.type === 'short') t = n + ': CABLE TOO SHORT - THE FLOOR ABOVE IS OUT OF ITS REACH';
+    else t = n + (lp.flip ? ' GEARBOX FAULT: UP BUTTON = DOWN 1, DOWN BUTTON = UP 2' : ' GEARBOX FAULT: UP BUTTON = UP 2 FLOORS, DOWN = DOWN 1');
+    return { t, c: lp.type === 'lever' && lp.countdown > 0 ? 'race' : 'info' };
   },
   switchAt(p) { const w = this.room && this.room.switch; return w && Math.abs(p.y - w.floorY) < 1 && Math.abs(p.x - (w.x + 8)) < 11 ? w : null; },
   useSwitch(w) {
@@ -3791,7 +3946,7 @@ const GameEngine = {
   stairsAt(p) { const s = this.room && this.room.stairs; return s && Math.abs(p.y - s.floorY) < 1 && p.x > s.x - 2 && p.x < s.x + s.w + 2 ? s : null; },
   useStairs(s) {
     AudioManager.climb();
-    this.room.liftY = Lift.moving ? Lift.target : Lift.y;
+    Lift.save(this.room);
     const dest = WorldManager.room(s.to);
     this.enterRoom(s.to, { x: dest.stairs.x + 16, y: 240, facing: 1 });
     this.notify('STAIRS ' + s.name + ': ' + (s.dir === 'down' ? 'DOWN' : 'UP') + ' TO ROOM ' + s.to + '.', '#9fd0ff', 2);
@@ -3811,8 +3966,8 @@ const GameEngine = {
   /* ---------- deaths ---------- */
   respawn() {
     const e = this.entry;
-    Lift.reset(e.liftY !== undefined ? e.liftY : 240);
-    if (this.room.liftPuzzle) { this.room.liftPuzzle.countdown = 0; this.room.liftPuzzle.pending = false; }
+    Lift.load(this.room, e.cabY);
+    for (const lp of this.liftPuzzles()) { lp.countdown = 0; lp.pending = false; }
     TrapManager.load(this.room); RobotAI.load(this.room);
     PlayerController.spawn(e.x, e.y, e.facing);
     const p = PlayerController.p; p.invuln = 1.5; PlayerController.checkGround();
@@ -3857,12 +4012,19 @@ const GameEngine = {
         this.notify(c.item + ' - "' + c.text + '"', '#9fd0ff', 8);
         break;
       }
+      case 'number': {
+        this.clueCount[2]++; this.z2nums.push(c.value);
+        AudioManager.hint(); this.float('NUMBER ' + c.value, p.x, p.y - 36, '#ffd34a');
+        this.notify('PROTOCOL NUMBER FOUND: ' + c.value + ' (' + this.z2nums.length + '/6). CHECK YOUR POCKET COMPUTER.', '#ffd34a', 4);
+        break;
+      }
       case 'time': this.time += 600; this.notify('EMERGENCY CLOCK OVERRIDE: +10 MINUTES!', '#7cfc9a'); AudioManager.pickup(); this.float('+10 MIN', p.x, p.y - 36, '#7cfc9a'); break;
       case 'hint': this.notify(c.text, '#9fd0ff', 5); AudioManager.hint(); break;
       default: this.notify(fpick(NOTHING_MSG), '#8a93a8', 2); AudioManager.nothing(); this.float('NOTHING', p.x, p.y - 36, '#8a93a8');
     }
-    if (f.fuse && this.room.liftPuzzle && !this.room.liftPuzzle.hasFuse) {
-      this.room.liftPuzzle.hasFuse = true; AudioManager.pickup();
+    const flp = f.fuse && this.liftPuzzles().find(l => l.type === 'fuse' && !l.hasFuse);
+    if (flp) {
+      flp.hasFuse = true; AudioManager.pickup();
       this.float('+ SPARE FUSE', p.x, p.y - 48, '#ffd34a');
       this.notify('YOU FOUND A SPARE LIFT FUSE! PLUG IT INTO THE FUSE BOX BESIDE THE LIFT.', '#ffd34a', 4);
     }
@@ -3911,7 +4073,7 @@ const GameEngine = {
       prompt: ['ENTER EXECUTION PROTOCOL (6 PARAMETERS):'],
       status: () => self.doors.D2 ? ['DOOR D2 STATUS: UNLOCKED.'] : [],
       check: s => {
-        if (self.clueCount[2] < 5) return { ok: false, lines: ['ACCESS DENIED.', 'PROTOCOL DATA INCOMPLETE: ' + self.clueCount[2] + '/5 CLUES RECOVERED.', 'SEARCH ROOMS 7 TO 11 FIRST.'] };
+        if (self.z2nums.length < 6) return { ok: false, lines: ['ACCESS DENIED.', 'PROTOCOL DATA INCOMPLETE: ' + self.z2nums.length + '/6 NUMBERS RECOVERED.', 'SEARCH ROOMS 7 TO 11 FIRST.'] };
         const nums = (s.match(/\d+/g) || []).map(Number);
         if (nums.length !== 6) return { ok: false, lines: ['PROTOCOL ERROR: 6 PARAMETERS REQUIRED.'] };
         const sum = nums.reduce((a, b) => a + b, 0);
@@ -4049,7 +4211,7 @@ const GameEngine = {
     if (this.paused) return;
     const p = PlayerController.p;
     if (st === 'PLAYING' && Input.wasPressed('KeyE', 'KeyI')) {
-      const ok = this.scene !== 'room' || ((p.state === 'IDLE' || p.state === 'RUN') && !(Lift.moving && Lift.rider));
+      const ok = this.scene !== 'room' || ((p.state === 'IDLE' || p.state === 'RUN') && !Lift.riding());
       if (ok) { this.state = 'POCKET_VIEW'; AudioManager.click(); AudioManager.setHum(0); AudioManager.liftOn(false); return; }
       this.float('STAND STILL TO USE THE POCKET COMPUTER', p.x, p.y - 36, '#9fd0ff');
     }
@@ -4168,7 +4330,7 @@ const GameEngine = {
     if (room.terminal) SecuritySystem.drawTerminal(room.terminal, this.t);
     if (room.detector) SecuritySystem.drawDetector(room.detector, this.t);
     if (room.switch) this.drawSwitch(room.switch);
-    if (room.liftPuzzle) this.drawLiftGadget(room.liftPuzzle);
+    this.drawLiftGadgets();
     if (room.isFinal) this.drawFinal();
     Lift.draw();
     RobotAI.draw();
@@ -4190,14 +4352,14 @@ const GameEngine = {
       const tmn = SecuritySystem.terminalAt(p), sp = this.specialAt(p), stp = this.stairsAt(p);
       const swn = this.switchAt(p);
       if (tmn && !p.onLift) { label = 'UP: USE TERMINAL'; lx = tmn.x + 8; ly = tmn.floorY - 42; }
-      else if (this.liftGadgetAt(p)) { const lp = room.liftPuzzle, g = this.liftGadgetAt(p);
+      else if (this.liftGadgetAt(p)) { const { lp, g } = this.liftGadgetAt(p);
         label = g === lp.box ? (lp.solved ? 'FUSE BOX: POWER ON' : lp.hasFuse ? 'UP: PLUG IN THE FUSE' : 'FUSE BOX: FUSE MISSING') : (lp.solved ? 'LIFT LEVER: REPAIRED' : 'UP: PULL THE REMOTE LIFT LEVER');
         lx = g.x + 8; ly = g.floorY - 56; }
       else if (swn && !p.onLift) { label = swn.on ? 'UP: PULL THE DETECTOR SWITCH' : 'DETECTOR SWITCH: OFF'; lx = swn.x + 8; ly = swn.floorY - 58; }
       else if (sp && !p.onLift) { label = sp.kind === 'chess' ? 'UP: PLAY THE CHESS LOCK' : sp.kind === 'protoscreen' ? 'UP: USE THE PROTOCOL COMPUTER' : sp.kind === 'reactor' ? (sp.searched ? null : 'HOLD UP: OVERLOAD REACTOR') : 'UP: USE CONSOLE'; lx = sp.x + (sp.w || 16) / 2; ly = sp.floorY - (sp.kind === 'reactor' ? 72 : 50); }
       else if (stp) { label = 'UP/DOWN: STAIRS ' + stp.name + ' TO ROOM ' + stp.to; lx = stp.x + 16; ly = stp.floorY - 50; }
       else if (f && !p.onLift) { label = 'HOLD UP: SEARCH ' + FURN_NAME[f.type]; lx = f.x + f.w / 2; ly = f.floorY - f.h - 12; }
-      else if (p.onLift && !Lift.moving) label = 'UP / DOWN: RIDE LIFT';
+      else if (p.onLift && PlayerController.cab() && !PlayerController.cab().moving) label = 'UP / DOWN: RIDE LIFT' + (Lift.list.length > 1 ? ' ' + PlayerController.cab().label : '');
       else if (PlayerController.canCallLift()) label = 'UP / DOWN: CALL LIFT';
       if (label) { lx = clampLabelX(label, lx); const w = textWidth(label) + 6; R(Math.round(lx - w / 2), Math.round(ly - 2), w, 11, 'rgba(0,0,0,0.6)'); drawText(label, lx, ly, '#ffe9a0', 1, 'center'); }
     }
@@ -4259,9 +4421,9 @@ const GameEngine = {
       drawText('EXECUTION PROTOCOL', 240, sy0 + 10, GREEN, 1, 'center');
       const vals = solved ? ['04', '08', '15', '16', '23', '42'] : ProtocolScreen.vals.map(v => v === '' ? '--' : v.padStart(2, '0'));
       for (let i = 0; i < 6; i++) { const x = sx0 + 24 + i * 42; R(x, sy0 + 28, 36, 24, '#041a0c'); outline(x, sy0 + 28, 36, 24, GREEN_D); drawText(vals[i], x + 18, sy0 + 33, solved ? '#ffffff' : GREEN, 2, 'center'); }
-      const nClues = GameEngine.notes.filter(n => /BLOCK|CHECKSUM/.test(n)).length;
+      const nClues = GameEngine.z2nums.length;
       drawText(solved ? 'CHECKSUM VERIFIED: OK - DOOR D2 UNLOCKED' : 'CHECKSUM REQUIRED: 108', 240, sy0 + 66, solved ? '#c8ffd4' : GREEN_D, 1, 'center');
-      drawText('CLUES RECOVERED: ' + nClues + '/5', 240, sy0 + 82, '#9fd0ff', 1, 'center');
+      drawText('NUMBERS RECOVERED: ' + nClues + '/6', 240, sy0 + 82, '#9fd0ff', 1, 'center');
       if (!solved && Math.floor(t * 2) % 2) drawText('AWAITING INPUT_', 240, sy0 + 104, GREEN, 1, 'center');
       for (let y = sy0; y < sy0 + sh; y += 2) R(sx0, y, sw, 1, 'rgba(0,0,0,0.2)');
       ctx.globalAlpha = 0.05 + 0.03 * Math.sin(t * 6); R(sx0, sy0, sw, sh, '#5cff7a'); ctx.globalAlpha = 1;
@@ -4285,7 +4447,7 @@ const GameEngine = {
   objective() {
     const G = this, d = G.doors, k = G.keys;
     if (!d.D1) return k[1] ? 'ENTER SECONDARY PASSWORD ONE AT TERMINAL C1 (P1)' : 'ZONE 1: FIND THE CHESS PIECES (' + G.chessFound.length + '/20), SOLVE ROOM 6';
-    if (!d.D2) return 'ZONE 2: FIND THE PROTOCOL CLUES (' + G.clueCount[2] + '/5), SOLVE ROOM 12';
+    if (!d.D2) return 'ZONE 2: FIND THE 6 PROTOCOL NUMBERS (' + G.z2nums.length + '/6), SOLVE ROOM 12';
     if (!d.D3) return k[3] ? 'ENTER SECONDARY PASSWORD THREE AT TERMINAL C3' : 'ZONE 3: FIND THE FRAGMENTS (' + G.clueCount[3] + '/6), ROOM 18';
     if (!d.D4) return k[4] ? 'ENTER SECONDARY PASSWORD FOUR AT TERMINAL C4' : 'ZONE 4: FIND THE FRAGMENTS (' + G.clueCount[4] + '/5), ROOM 24';
     if (!k.master) return 'COMPLETE ALL 30 ROOMS FOR THE MASTER PASSWORD (' + WorldManager.completedCount() + '/30)';
@@ -4306,14 +4468,7 @@ const GameEngine = {
       if (this.gas.active && room.detector && room.detector.active) { obj = 'GAS LEVEL: ' + Math.round(this.gas.level * 100) + '% - DISABLE THE DETECTOR!'; oc = blink ? '#ff4040' : '#8fe060'; }
       else if (this.snoozeT > 0) { obj = 'ROBOTS OFFLINE: ' + Math.ceil(this.snoozeT) + 'S'; oc = '#9fd0ff'; }
       else if (room.detector && room.detector.active) { obj = '(!) MOTION DETECTOR ACTIVE IN THIS ROOM'; oc = '#ffa040'; }
-      else if (room.liftPuzzle && !room.liftPuzzle.solved) {
-        const lp = room.liftPuzzle;
-        if (lp.type === 'fuse') obj = lp.hasFuse ? 'LIFT: FUSE IN HAND - PLUG IT INTO THE FUSE BOX BY THE LIFT' : 'LIFT: NO POWER - SEARCH THE ROOM FOR A SPARE FUSE';
-        else if (lp.type === 'lever') obj = lp.countdown > 0 ? 'THE CABIN LEAVES FOR THE TOP IN ' + Math.ceil(lp.countdown) + 'S - GET ON IT!' : 'LIFT: CABIN PANEL DEAD - A REMOTE LEVER ON LEVEL 1 SENDS IT UP';
-        else if (lp.type === 'short') obj = 'LIFT: CABLE TOO SHORT - THE TOP LEVEL IS OUT OF ITS REACH';
-        else obj = lp.flip ? 'LIFT GEARBOX FAULT: UP BUTTON = DOWN 1 FLOOR, DOWN BUTTON = UP 2' : 'LIFT GEARBOX FAULT: UP BUTTON = UP 2 FLOORS, DOWN BUTTON = DOWN 1';
-        oc = lp.type === 'lever' && lp.countdown > 0 ? (blink ? '#ffd34a' : '#ff8040') : '#ffb040';
-      }
+      else if (this.liftHint()) { const h = this.liftHint(); obj = h.t; oc = h.c === 'race' ? (blink ? '#ffd34a' : '#ff8040') : '#ffb040'; }
       else if (room.detector && room.detector.offT > 0) { obj = 'MOTION DETECTOR OFFLINE - REARMING IN ' + Math.ceil(room.detector.offT) + 'S'; oc = room.detector.offT <= 5 && blink ? '#ff4040' : '#5cff7a'; }
     }
     drawText(obj, 6, 19, oc);
@@ -4606,9 +4761,7 @@ function renderModernBG(room) {
     if (top && Rn() < 0.12) { R(x + ri(2, 10), y - 1, 3, 1, '#2a3a2a', g); }
   }
   // 7. lift tube, pits, spike plates, doors
-  g.fillStyle = 'rgba(140,230,255,0.06)'; g.fillRect(SHAFT_X, 0, SHAFT_W, ROOM_H);
-  R(SHAFT_X, 0, 1, ROOM_H, '#5fa8c0', g); R(SHAFT_X + SHAFT_W - 1, 0, 1, ROOM_H, '#5fa8c0', g); R(SHAFT_X + 4, 0, 1, ROOM_H, 'rgba(255,255,255,0.12)', g);
-  for (let y = 0; y < ROOM_H; y += 12) R(SHAFT_X + 1, y, SHAFT_W - 2, 1, 'rgba(160,240,255,0.08)', g);
+  drawTubes(g, room, 0.06);
   for (const t of room.traps) { const x = t.c * TS, y = t.r * TS; R(x + 1, y, 14, 2, '#3a1418', g); for (let k = 0; k < 5; k++) { R(x + 1 + k * 3, y, 2, 2, '#c01818', g); R(x + 1 + k * 3, y, 1, 1, '#ff5050', g); } }
   for (const p of room.pits) { const x0 = p.c0 * TS, x1 = (p.c1 + 1) * TS; R(x0, 240, x1 - x0, 16, '#030406', g); R(x0, 243, 2, 13, '#8890a0', g); R(x1 - 2, 243, 2, 13, '#8890a0', g); }
   const exitSign = (x, y, flip) => {
