@@ -109,6 +109,7 @@ function glyph(ch, color) {
   glyphCache.set(key, c);
   return c;
 }
+function fmtMS(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 function textWidth(s, scale = 1) { return s.length ? s.length * 6 * scale - scale : 0; }
 function drawText(str, x, y, color = '#fff', scale = 1, align = 'left', g = ctx) {
   str = String(str).toUpperCase();
@@ -436,6 +437,25 @@ const AudioManager = {
       }, 550);
     } catch (e) { /* speech not available */ }
   },
+  // modern computer voice: clear female voice, natural pace, a soft two-note chime first
+  speakComputer(phrases) {
+    if (this.ready) { this.tone('sine', 880, 880, 0.12, 0.06); this.tone('sine', 1318, 1318, 0.2, 0.06, 0.12); }
+    try {
+      if (!('speechSynthesis' in window)) return;
+      const voice = this.pickFemaleVoice();
+      window.speechSynthesis.cancel();
+      setTimeout(() => {
+        try {
+          for (const ph of phrases) {
+            const u = new SpeechSynthesisUtterance(ph);
+            u.lang = 'en-US'; u.rate = 0.95; u.pitch = voice ? 1.1 : 1.5; u.volume = 1;
+            if (voice) u.voice = voice;
+            window.speechSynthesis.speak(u);
+          }
+        } catch (e) { /* speech not available */ }
+      }, 350);
+    } catch (e) { /* speech not available */ }
+  },
   speak(text) {
     try {
       if (!('speechSynthesis' in window)) return;
@@ -688,6 +708,11 @@ const PIECE_NAME = { K: 'KING', Q: 'QUEEN', R: 'ROOK', B: 'BISHOP', N: 'KNIGHT',
    lo/hi: lowest/highest stop. fault: fuse | lever | short | gear. walls: a wall splitting that level at column c.
    goal: where the room's protocol number waits (the hardest place to reach). */
 const Z2_NUMBERS = [4, 8, 15, 16, 23, 42];
+// Zone 2 protocol rules: 4 attempts; after the 4th wrong sequence the whole zone resets and the player gets Z2_REDO_TIME
+// real seconds to find the numbers again (estimate: ~2 min per room for a player who knows the layouts x 5 rooms,
+// + ~2.5 min moving between rooms + ~0.5 min at the console = ~13 min, plus a margin). After the right sequence,
+// door D2 stays open for D2_OPEN_TIME seconds: reach zone 3 or it locks again.
+const Z2_ATTEMPTS = 4, Z2_REDO_TIME = 15 * 60, D2_OPEN_TIME = 60;
 const Z2_LAYOUTS = {
   7:  { cabins: [{ id: 'A', c: 14, lo: 0, hi: 1 }, { id: 'C', c: 23, lo: 1, hi: 3, fault: 'fuse', fuseLv: 1 }], walls: [], goal: { lv: 3, c0: 1, c1: 28 } },
   8:  { cabins: [{ id: 'A', c: 14, lo: 0, hi: 3, fault: 'gear' }, { id: 'B', c: 5, lo: 2, hi: 3, fault: 'lever', lever: { lv: 3, c: 18 }, time: 9 }],
@@ -865,6 +890,18 @@ const WorldManager = {
   },
   minFurniture(n) { if (n === 6 || n === 12) return 0; return n <= 5 ? 4 : (Z2_LAYOUTS[n] ? 3 : (n >= 13 && n <= 23 ? 2 : 1)); },
   /* ---------- zone 2 multi-lift rooms ---------- */
+  // hide the six numbers: one per room 7-11 in its hardest spot, the sixth in a random room; a number may replace a bonus
+  hideZone2Numbers() {
+    const nums = shuffle(Z2_NUMBERS.slice()), extra = pick([7, 8, 9, 10, 11]);
+    [7, 8, 9, 10, 11, extra].forEach((n, i) => {
+      const room = this.rooms[n], cand = room.furniture.filter(f => !f.fuse && !(f.content && f.content.type === 'number'));
+      const free = cand.filter(f => !f.content || f.content.type === 'nothing');
+      const pool = free.length ? free : cand;
+      const goal = pool.filter(f => this.inGoal(room, f)), high = pool.filter(f => f.floorY <= LEVEL_ROWS[2] * TS);
+      const f = pick(goal.length ? goal : high.length ? high : pool);
+      if (f) f.content = { type: 'number', value: nums[i] };
+    });
+  },
   inGoal(room, f) { const g = room.layout.goal; return f.floorY === LEVEL_ROWS[g.lv] * TS && f.c0 >= g.c0 && f.c0 + f.wc - 1 <= g.c1; },
   z2Ready(room) {
     const L = room.layout;
@@ -923,13 +960,8 @@ const WorldManager = {
       for (let i = 0; i < 4; i++) fs[i].content = { type: 'chess', piece: pieces[(n - 1) * 4 + i] };
     }
     // zone 2: one clue per room 7-11, inside its specific object
-    { const nums = shuffle(Z2_NUMBERS.slice()), extra = pick([7, 8, 9, 10, 11]);
-      [7, 8, 9, 10, 11, extra].forEach((n, i) => {
-        const room = R_[n], free = room.furniture.filter(f => !f.content && !f.fuse);
-        const goal = free.filter(f => this.inGoal(room, f)), high = free.filter(f => f.floorY <= LEVEL_ROWS[2] * TS);
-        const f = pick(goal.length ? goal : high.length ? high : free);
-        if (f) f.content = { type: 'number', value: nums[i] };
-      }); }
+    this.hideZone2Numbers();
+
     // zone 3 / zone 4 fragments
     const z3 = shuffle(ZONE3_FRAGS.map((t, i) => ({ t, i })));
     const z3rooms = [13, 14, 15, 16, 17, 17];
@@ -2614,7 +2646,7 @@ const ProtocolScreen = {
     const cfg = GameEngine.computerConfig('R12'), res = cfg.check(this.vals.join(' '));
     this.out = res.lines[0] && res.lines[0][0] === '>' ? res.lines.slice(1) : res.lines;
     if (res.lock) ComputerTerminal.locks.proto = GameEngine.t + res.lock;
-    if (res.ok) { AudioManager.termOk(); AudioManager.announce(['Password accepted.']); cfg.onOk(); } else AudioManager.denied();
+    if (res.ok) { AudioManager.termOk(); cfg.onOk(); } else AudioManager.denied();
   },
   update(dt) {
     this.t += dt;
@@ -2656,6 +2688,7 @@ const ProtocolScreen = {
     }
     const sum = this.sum();
     drawText('CHECKSUM: ' + sum + ' / 108', 240, 92, sum === 108 ? '#c8ffd4' : GREEN_D, 1, 'center');
+    if (!solved) drawText('ATTEMPTS LEFT: ' + G.z2tries + '/' + Z2_ATTEMPTS, 460, 92, G.z2tries <= 1 ? '#ff7070' : '#9fd0ff', 1, 'right');
     let y = 106;
     if (lock > 0) { drawText('CONSOLE LOCKED: ' + Math.ceil(lock) + ' S', 240, y, '#ff6060', 1, 'center'); y += 11; }
     this.out.forEach(l => { drawText(l, 240, y, /DENIED|ERROR|LOCKED FOR|MISMATCH|REQUIRED/.test(l) ? '#ff7070' : GREEN, 1, 'center'); y += 10; });
@@ -2886,7 +2919,7 @@ const ComputerTerminal = {
     if (this.lockLeft() > 0) { AudioManager.denied(); return; }
     const res = this.cfg.check(this.input);
     this.out = res.lines;
-    if (res.ok) { AudioManager.termOk(); AudioManager.announce(['Password accepted.']); if (this.cfg.onOk) this.cfg.onOk(); } else AudioManager.denied();
+    if (res.ok) { AudioManager.termOk(); if (this.cfg.lock !== 'proto') AudioManager.announce(['Password accepted.']); if (this.cfg.onOk) this.cfg.onOk(); } else AudioManager.denied();
     if (res.lock && this.cfg.lock) this.locks[this.cfg.lock] = GameEngine.t + res.lock;
     this.input = '';
   },
@@ -3763,7 +3796,7 @@ const GameEngine = {
   gas: { level: 0, active: false, sirenT: 0 }, snoozeT: 0,
   deathT: 0, deathPhase: 0, penaltyT: 0, endT: 0, robotFreeze: 0, fx: [],
   doors: { D1: false, D2: false, D3: false, D4: false }, keys: { 1: false, 2: false, 3: false, 4: false, master: false },
-  finalOpen: false, chessFound: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], prof: null, greeted: false,
+  finalOpen: false, chessFound: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], z2tries: Z2_ATTEMPTS, z2T: 0, d2T: 0, d2Done: false, prof: null, greeted: false,
   seen: { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() }, snoozeUsed: {},
   markSeen(cid, it) {
     const k = { lift: 'L' + it.shaft, computer: it.id, door: it.id, vwt: 'VWT', roomdoor: 'R' + it.room, finaldoor: 'F31' }[it.kind];
@@ -3775,7 +3808,7 @@ const GameEngine = {
     WorldManager.generate((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
     this.time = TIME_TOTAL; this.deaths = 0; this.paused = false; this.note = null; this.floaters = []; this.flash = null; this.shake = 0;
     this.doors = { D1: false, D2: false, D3: false, D4: false }; this.keys = { 1: false, 2: false, 3: false, 4: false, master: false };
-    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.greeted = false; this.room = null;
+    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.z2tries = Z2_ATTEMPTS; this.z2T = 0; this.d2T = 0; this.d2Done = false; this.greeted = false; this.room = null;
     ComputerTerminal.locks = {}; CorridorScene.doorAnim = {}; CorridorScene.liftAnim = {};
     this.seen = { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() };
     PlayerController.spawn(24, 240, 1);
@@ -3821,6 +3854,61 @@ const GameEngine = {
     this.gas = { level: 0, active: false, sirenT: 0 };
     if (ex.shaft) ShaftScene.enter(ex.shaft, ex.stop);
     else CorridorScene.enter(ex.corr, ex.x, side === 'L' ? -1 : 1);
+  },
+  /* ---------- zone 2 protocol: attempts, reset, door D2 timer ---------- */
+  inZone3Plus() {
+    if (this.scene === 'room') return !!this.room && this.room.zone >= 3;
+    if (this.scene === 'shaft') return SHAFTS[ShaftScene.id].zone >= 3;
+    if (CorridorScene.id === 'P2') { const d = CORRIDORS.P2.items.find(i => i.id === 'D2'); return CorridorScene.x > d.x + 16; }
+    return CorridorScene.id !== 'P1';
+  },
+  tickZone2(dt) {
+    if (this.d2T > 0) {
+      if (this.inZone3Plus()) { this.d2T = 0; this.d2Done = true; this.notify('ZONE 3 REACHED. DOOR D2 STAYS OPEN BEHIND YOU.', '#7cfc9a', 3); AudioManager.termOk(); }
+      else {
+        const before = Math.ceil(this.d2T); this.d2T -= dt;
+        if (Math.ceil(this.d2T) !== before && this.d2T <= 10 && this.d2T > 0) AudioManager.tone('square', 1200, 1200, 0.05, 0.05);
+        if (this.d2T <= 0) {
+          this.d2T = 0; this.doors.D2 = false; WorldManager.room(12).solved = false;
+          ProtocolScreen.vals = ['', '', '', '', '', '']; ProtocolScreen.out = [];
+          if (CorridorScene.doorAnim) CorridorScene.doorAnim.D2 = 0;
+          AudioManager.alarm(); AudioManager.announce(['Time expired.', 'Door D 2 locked.', 'Enter the sequence again.']);
+          this.notify('TIME EXPIRED! DOOR D2 IS LOCKED AGAIN. ENTER THE SEQUENCE AGAIN AT C2 OR IN ROOM 12.', '#ff6060', 5);
+        }
+      }
+    }
+    if (this.z2T > 0) {
+      const before = Math.ceil(this.z2T); this.z2T -= dt;
+      if (Math.ceil(this.z2T) !== before && this.z2T <= 10 && this.z2T > 0) AudioManager.tone('square', 1200, 1200, 0.05, 0.05);
+      if (this.z2T <= 0) { this.z2T = 0; this.resetZone2(); AudioManager.announce(['Time is up.', 'Zone two has been reset again.']);
+        this.notify('TIME IS UP! ZONE 2 HAS BEEN RESET AGAIN: FIND THE 6 NUMBERS IN ' + Math.round(Z2_REDO_TIME / 60) + ' MINUTES.', '#ff6060', 5); }
+    }
+  },
+  failZone2() {
+    this.resetZone2();
+    AudioManager.alarm();
+    setTimeout(() => AudioManager.announce(['You have entered the numbers incorrectly.', 'Zone two has been reset.', 'Find the numbers again.']), 400);
+    this.notify('FOUR WRONG SEQUENCES! ZONE 2 HAS BEEN RESET. FIND THE 6 NUMBERS AGAIN IN ' + Math.round(Z2_REDO_TIME / 60) + ' MINUTES.', '#ff6060', 6);
+  },
+  resetZone2() {
+    this.z2nums = []; this.clueCount[2] = 0; this.z2tries = Z2_ATTEMPTS; this.z2T = Z2_REDO_TIME;
+    ProtocolScreen.vals = ['', '', '', '', '', '']; ProtocolScreen.out = [];
+    for (let n = 7; n <= 11; n++) {
+      const rm = WorldManager.room(n);
+      rm.completedFlag = false;
+      for (const f of rm.furniture) {
+        if (f.content && f.content.type === 'number') f.content = null;
+        else if (f.gone) f.content = { type: 'nothing' };      // bonuses already taken don't come back
+        f.gone = false; f.searched = false; f.progress = 0;
+      }
+      for (const sp of rm.cabins || []) {
+        sp.restY = sp.stopsShort[0];
+        if (sp.lp) Object.assign(sp.lp, { solved: false, hasFuse: false, countdown: 0, pending: false });
+        if (sp.lp && sp.lp.lever) sp.lp.lever.anim = undefined;
+      }
+    }
+    WorldManager.hideZone2Numbers();
+    if (this.scene === 'room' && this.room && this.room.cabins) { Lift.load(this.room, Lift.snapshot()); }
   },
   /* ---------- lift puzzles ---------- */
   liftPuzzles() { return Lift.list.map(c => c.lp).filter(Boolean); },
@@ -4071,18 +4159,30 @@ const GameEngine = {
     const proto = label => ({
       title: '*** SECURITY TERMINAL ' + label + ' ***', lock: 'proto',
       prompt: ['ENTER EXECUTION PROTOCOL (6 PARAMETERS):'],
-      status: () => self.doors.D2 ? ['DOOR D2 STATUS: UNLOCKED.'] : [],
+      status: () => self.doors.D2 ? ['DOOR D2 STATUS: UNLOCKED.'] : ['ATTEMPTS LEFT: ' + self.z2tries + '/' + Z2_ATTEMPTS + '.'],
       check: s => {
         if (self.z2nums.length < 6) return { ok: false, lines: ['ACCESS DENIED.', 'PROTOCOL DATA INCOMPLETE: ' + self.z2nums.length + '/6 NUMBERS RECOVERED.', 'SEARCH ROOMS 7 TO 11 FIRST.'] };
         const nums = (s.match(/\d+/g) || []).map(Number);
         if (nums.length !== 6) return { ok: false, lines: ['PROTOCOL ERROR: 6 PARAMETERS REQUIRED.'] };
         const sum = nums.reduce((a, b) => a + b, 0);
         const lines = ['> ' + nums.map(v => String(v).padStart(2, '0')).join('  '), 'CALCULATING CHECKSUM... ' + sum];
-        if (sum !== 108) return { ok: false, lock: 60, lines: lines.concat(['CHECKSUM ERROR: ' + sum + ' <> 108.', 'CONSOLE LOCKED FOR 60 SECONDS.']) };
-        if (nums.join(',') !== '4,8,15,16,23,42') return { ok: false, lines: lines.concat(['CHECKSUM VERIFIED: OK', 'PARAMETER MISMATCH. ACCESS DENIED.']) };
-        return { ok: true, lines: lines.concat(['CHECKSUM VERIFIED: OK', 'DOOR D2 UNLOCKED.']) };
+        const good = nums.join(',') === Z2_NUMBERS.join(',');
+        if (!good) {
+          self.z2tries--;
+          if (self.z2tries <= 0) { self.failZone2(); return { ok: false, lines: lines.concat(['SEQUENCE REJECTED. NO ATTEMPTS LEFT.', 'ZONE 2 RESET: THE NUMBERS HAVE BEEN HIDDEN AGAIN.', 'FIND THEM IN ' + Math.round(Z2_REDO_TIME / 60) + ' MINUTES.']) }; }
+          AudioManager.announce(['Incorrect sequence.', self.z2tries + (self.z2tries === 1 ? ' attempt left.' : ' attempts left.')]);
+          const left = 'ATTEMPTS LEFT: ' + self.z2tries + '/' + Z2_ATTEMPTS + '.';
+          if (sum !== 108) return { ok: false, lock: 60, lines: lines.concat(['CHECKSUM ERROR: ' + sum + ' <> 108.', 'CONSOLE LOCKED FOR 60 SECONDS. ' + left]) };
+          return { ok: false, lines: lines.concat(['CHECKSUM VERIFIED: OK', 'WRONG ORDER. ACCESS DENIED. ' + left]) };
+        }
+        return { ok: true, lines: lines.concat(['CHECKSUM VERIFIED: OK', 'DOOR D2 UNLOCKED FOR ' + D2_OPEN_TIME + ' SECONDS.']) };
       },
-      onOk: () => { if (!self.doors.D2) AudioManager.door(); self.doors.D2 = true; const r12 = WorldManager.room(12); if (!r12.solved) { self.gainKey(2); r12.solved = true; if (self.room === r12) self.checkRoomComplete(); } }
+      onOk: () => {
+        if (!self.doors.D2) AudioManager.door(); self.doors.D2 = true; const r12 = WorldManager.room(12);
+        if (!r12.solved) { self.gainKey(2); r12.solved = true; if (self.room === r12) self.checkRoomComplete(); }
+        self.z2tries = Z2_ATTEMPTS; self.z2T = 0;
+        if (!self.d2Done) { self.d2T = D2_OPEN_TIME; setTimeout(() => AudioManager.speakComputer(['Sequence accepted.', 'Door D 2 is open.', 'You have one minute to reach zone three.']), 600); }
+      }
     });
     const decrypt = (n, keyNo, word, spoken, zone, need) => ({
       title: '*** DECRYPTION CONSOLE - ROOM ' + n + ' ***',
@@ -4218,6 +4318,7 @@ const GameEngine = {
     this.tickTime(dt);
     if (this.state === 'GAME_OVER') return;
     this.tickMessages(dt);
+    this.tickZone2(dt);
     if (this.scene === 'shaft') { ShaftScene.update(dt); return; }
     if (this.scene === 'corridor') { CorridorScene.update(dt); return; }
     this.robotFreeze = Math.max(0, this.robotFreeze - dt);
@@ -4471,6 +4572,8 @@ const GameEngine = {
       else if (this.liftHint()) { const h = this.liftHint(); obj = h.t; oc = h.c === 'race' ? (blink ? '#ffd34a' : '#ff8040') : '#ffb040'; }
       else if (room.detector && room.detector.offT > 0) { obj = 'MOTION DETECTOR OFFLINE - REARMING IN ' + Math.ceil(room.detector.offT) + 'S'; oc = room.detector.offT <= 5 && blink ? '#ff4040' : '#5cff7a'; }
     }
+    if (this.d2T > 0) { obj = 'DOOR D2 OPEN: REACH ZONE 3 IN ' + fmtMS(this.d2T) + '!'; oc = this.d2T <= 10 && blink ? '#ff4040' : '#7cfc9a'; }
+    else if (this.z2T > 0 && !(this.scene === 'room' && this.gas.active)) { obj = 'ZONE 2 RESET: FIND THE 6 NUMBERS (' + this.z2nums.length + '/6) - ' + fmtMS(this.z2T) + ' LEFT'; oc = this.z2T <= 60 && blink ? '#ff4040' : '#ffb040'; }
     drawText(obj, 6, 19, oc);
     if (DevCheat.on) drawText('DEV CHEAT: ' + Math.ceil(DevCheat.t) + 'S', 474, 19, '#ff60ff', 1, 'right');   // DEV_CHEAT
   },

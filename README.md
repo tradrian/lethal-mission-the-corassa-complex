@@ -22,6 +22,9 @@ Open `index.html` in any modern browser (double-click). Everything is in that si
 
 The six numbers of the execution protocol are hidden directly in furniture across rooms 7 to 11 (one room hides two). The pocket computer lists them in the order you found them; you must work out the right order yourself before entering them in room 12 or at terminal C2.
 
+- **4 attempts.** After the 4th wrong sequence a female voice announces it and the whole zone resets: numbers hidden in new places, all furniture and lifts back to their starting state. You then have **15 minutes** (real time) to find them again; if that runs out, the zone resets once more.
+- **Right sequence:** a modern computer voice confirms it and door D2 opens for **1 minute**. Reach zone 3 in time or the door locks and you must enter the sequence again.
+
 Each zone 2 room is a multi-lift route puzzle: two or three lifts (A, B, C), each serving only part of the room, some sabotaged, and walls that split floors. The number usually waits in the hardest spot to reach.
 
 ## Sabotaged lifts
