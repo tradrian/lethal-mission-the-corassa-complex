@@ -1379,7 +1379,17 @@ const zoneTubeBlock = room => {
   const xs = room.cabins ? room.cabins.map(c => c.x) : (room.noShaft ? [] : [SHAFT_X]);
   return (x0, x1) => xs.some(tx => x1 > tx - 6 && x0 < tx + SHAFT_W + 6);
 };
-const signBoard = (g, label, bg, fg) => { const w = textWidth(label) + 16; R(366 - w / 2, 1, w, 11, bg, g); drawText(label, 366, 3, fg, 1, 'center', g); };
+// true when a wall decoration at [x0,x1] on floor fy would sit behind something the player interacts with
+const zoneDecorBusy = room => (x0, x1, fy) => {
+  const hit = (x, w, y) => y === fy && x1 > x - 10 && x0 < x + w + 10;
+  if (room.furniture.some(f => hit(f.x, f.w, f.floorY))) return true;
+  if (room.terminal && hit(room.terminal.x, 16, room.terminal.floorY)) return true;
+  if (room.switch && hit(room.switch.x, 16, room.switch.floorY)) return true;
+  if (room.stairs && hit(room.stairs.x, room.stairs.w, room.stairs.floorY)) return true;
+  if (room.special && hit(room.special.x, room.special.w || 16, room.special.floorY)) return true;
+  for (const cb of room.cabins || []) if (cb.lp && cb.lp.box && hit(cb.lp.box.x, 16, cb.lp.box.floorY)) return true;
+  return false;
+};
 
 /* ----- zone 2: the professor's computer lab (mainframes, racks, tape drives, CRTs, cables, blinking lights) ----- */
 function drawZone2Decor(g, room, Rn) {
@@ -1406,10 +1416,10 @@ function drawZone2Decor(g, room, Rn) {
     for (let x = 18; x < W - 18; x += 6) R(x, y1 - 7, 3, 5, '#141a22', g);
   }
   // free-standing lab equipment, the mix depends on the room
+  // only a few wall CRTs and racks, at most one per level, so they are never mistaken for searchable furniture
   const W8 = {
-    'MAINFRAME HALL': { mainframe: 5, rack: 2, panel: 2, crt: 1, printer: 1 }, 'SERVER FARM': { rack: 6, panel: 1, crt: 1, mainframe: 1 },
-    'TAPE LIBRARY': { tapes: 5, mainframe: 2, rack: 1, printer: 1 }, 'TERMINAL POOL': { crt: 5, printer: 2, rack: 1, panel: 1 },
-    'CONTROL CENTER': { panel: 4, crt: 3, rack: 2 }
+    'MAINFRAME HALL': { rack: 1, crt: 1 }, 'SERVER FARM': { rack: 3, crt: 1 }, 'TAPE LIBRARY': { rack: 1, crt: 1 },
+    'TERMINAL POOL': { crt: 3, rack: 1 }, 'CONTROL CENTER': { crt: 1, rack: 1 }
   }[theme];
   const kinds = W8 ? Object.keys(W8) : [], total = kinds.reduce((s, k) => s + W8[k], 0);
   const choose = () => { let v = Rn() * total; for (const k of kinds) { v -= W8[k]; if (v < 0) return k; } return kinds[0]; };
@@ -1454,22 +1464,18 @@ function drawZone2Decor(g, room, Rn) {
       for (let y = top + 3; y < fl - 10; y += 10) { R(x + 2, y + 8, 26, 1, '#5a6a7c', g); for (let k = 0; k < 4; k++) { R(x + 3 + k * 7, y + 1, 6, 7, ['#c8ccd0', '#3a6aa8', '#c8a040', '#a83a3a'][ri(0, 3)], g); R(x + 5 + k * 7, y + 3, 2, 2, '#1a1e24', g); } }
     }
   };
-  if (room.n === 12) {                      // the protocol room: racks flanking the giant screen
-    for (const x0 of [20, 52, 404, 436]) put('rack', x0, 0, 240);
-  } else if (W8) for (const [y0, y1] of Z1_BANDS) {
-    let x = y0 === 0 ? 112 : y0 === 192 ? 46 : 22;
-    const xEnd = y0 === 192 ? W - 48 : W - 20;        // keep the EXIT signs clear
-    while (x < W - 40) {
-      const kind = choose(), w = WID[kind];
-      if (x + w > xEnd) break;
-      if (blocked(x, x + w)) { x += 12; continue; }
-      if (Rn() < 0.18) { x += 14; continue; }
-      put(kind, x, y0, y1); x += w + ri(6, 14);
+  const busy = zoneDecorBusy(room);
+  if (room.n === 12) put('rack', 24, 0, 240);         // the protocol room: one rack beside the giant screen
+  else if (W8) for (const [y0, y1] of Z1_BANDS) {
+    if (Rn() < 0.25) continue;                        // some levels get no equipment at all
+    const kind = choose(), w = WID[kind], x0 = y0 === 0 ? 112 : y0 === 192 ? 46 : 22, x1 = (y0 === 192 ? W - 48 : W - 20) - w;
+    for (let a = 0; a < 30; a++) {
+      const x = ri(x0, x1);
+      if (blocked(x, x + w) || busy(x, x + w, y1)) continue;
+      put(kind, x, y0, y1); break;
     }
   }
   R(0, 0, W, ROOM_H, 'rgba(6,10,18,0.32)', g);       // push the backdrop back so searchable furniture stands out
-  if (room.n !== 12) signBoard(g, 'COMPUTER LAB - ' + theme, '#0a1420', '#5cff7a');
-  else signBoard(g, 'COMPUTER LAB', '#0a1420', '#5cff7a');
 }
 
 /* ----- zone 3: the music halls (instruments, posters with stylized silhouettes of past music eras, busts, records) ----- */
@@ -1521,7 +1527,6 @@ function drawZone3Decor(g, room, Rn) {
     R(x - 2, top - 2, 30, h + 4, '#c8a040', g); R(x - 1, top - 1, 28, h + 2, '#6a4a18', g); R(x, top, 26, h, bg, g);
     figure(kind, x + 13, top + h - 2, fg);
     if (kind === 'DISCO') D.discs.push({ x: x + 13, y: top + h - 32, r: 3, glint: true });
-    const pw = textWidth(cap) + 4; R(x + 13 - pw / 2, top + h + 3, pw, 9, '#1a0e06', g); text(cap, x + 13, top + h + 4, '#e0b850', 'center');
   };
   const bust = (x, y0, y1) => {                         // marble bust of an anonymous maestro on a pedestal
     const fl = y1 - 10;
@@ -1576,36 +1581,33 @@ function drawZone3Decor(g, room, Rn) {
     R(x, y0 + 10, 24, 26, '#140810', g); outline(x, y0 + 10, 24, 26, '#5a2a4a', g);
     D.notes.push({ x: x + 12, y: y0 + 14, neon: true });
   };
+  // only framed wall pieces (posters, gold records, neon signs), at most one per level and away from furniture,
+  // so nothing in the backdrop is mistaken for a searchable object
   const SETS = {
-    CONSERVATORY: { poster: ['COMPOSER', 'OPERA'], bust: 4, violin: 3, horn: 1, poster_w: 3 },
-    'JAZZ CLUB': { poster: ['JAZZ', 'CROONER'], horn: 4, neon: 2, mic: 2, poster_w: 4 },
-    'ROCK HALL': { poster: ['ROCK', 'DISCO'], guitar: 5, speakers: 3, gold: 2, poster_w: 3 },
-    'RECORDING STUDIO': { poster: ['ROCK', 'JAZZ', 'CROONER'], meter: 4, mic: 3, gold: 3, speakers: 1, poster_w: 2 },
-    'HALL OF FAME': { poster: ['COMPOSER', 'ROCK', 'JAZZ', 'CROONER', 'OPERA', 'DISCO'], bust: 2, gold: 3, guitar: 1, poster_w: 6 }
+    CONSERVATORY: { poster: ['COMPOSER', 'OPERA'], poster_w: 3, gold: 1 },
+    'JAZZ CLUB': { poster: ['JAZZ', 'CROONER'], poster_w: 3, gold: 1 },
+    'ROCK HALL': { poster: ['ROCK', 'DISCO'], poster_w: 3, gold: 2 },
+    'RECORDING STUDIO': { poster: ['ROCK', 'JAZZ', 'CROONER'], poster_w: 2, gold: 3 },
+    'HALL OF FAME': { poster: ['COMPOSER', 'ROCK', 'JAZZ', 'CROONER', 'OPERA', 'DISCO'], poster_w: 4, gold: 2 }
   }[theme];
-  const kinds = Object.keys(SETS).filter(k => k !== 'poster'), wt = k => k === 'poster_w' ? SETS.poster_w : SETS[k];
+  const kinds = Object.keys(SETS).filter(k => k !== 'poster'), wt = k => SETS[k];
   const total = kinds.reduce((s, k) => s + wt(k), 0);
   const choose = () => { let v = Rn() * total; for (const k of kinds) { v -= wt(k); if (v < 0) return k; } return kinds[0]; };
-  const WID = { poster_w: 30, bust: 18, violin: 18, horn: 26, neon: 26, mic: 12, guitar: 18, speakers: 22, gold: 28, meter: 40 };
+  const WID = { poster_w: 30, neon: 26, gold: 28 };
+  const busy = zoneDecorBusy(room);
   for (const [y0, y1] of Z1_BANDS) {
-    let x = y0 === 0 ? 112 : y0 === 192 ? 46 : 24;
-    const xEnd = y0 === 192 ? W - 48 : W - 20;        // keep the EXIT signs clear
-    while (x < W - 40) {
-      const kind = choose(), w = WID[kind];
-      if (x + w > xEnd) break;
-      if (blocked(x, x + w)) { x += 12; continue; }
-      if (Rn() < 0.35) { x += 22; continue; }
+    if (Rn() < 0.25) continue;
+    const kind = choose(), w = WID[kind], x0 = y0 === 0 ? 112 : y0 === 192 ? 46 : 24, x1 = (y0 === 192 ? W - 48 : W - 20) - w;
+    for (let a = 0; a < 30; a++) {
+      const x = ri(x0, x1);
+      if (blocked(x, x + w) || busy(x, x + w, y1)) continue;
       if (kind === 'poster_w') poster(SETS.poster[ri(0, SETS.poster.length - 1)], x + 2, y0, y1);
-      else if (kind === 'bust') bust(x, y0, y1); else if (kind === 'violin') violin(x, y0); else if (kind === 'horn') horn(x, y0, Rn() < 0.5);
-      else if (kind === 'neon') noteSign(x, y0); else if (kind === 'mic') mic(x, y0, y1); else if (kind === 'guitar') guitar(x, y0);
-      else if (kind === 'speakers') speakers(x, y0, y1); else if (kind === 'gold') goldRecord(x, y0); else if (kind === 'meter') meterRack(x, y0, y1);
-      x += w + ri(8, 18);
+      else if (kind === 'neon') noteSign(x, y0); else goldRecord(x, y0);
+      break;
     }
   }
   for (let k = 0; k < 3; k++) D.spots.push({ x: ri(60, W - 60), p: Rn() * 6, col: ['#ffd070', '#ff70c0', '#70c0ff'][k] });
-  for (let k = 0; k < 4; k++) D.notes.push({ x: ri(40, W - 40), y: ri(40, 230), float: true, p: Rn() * 8 });
   R(0, 0, W, ROOM_H, 'rgba(14,4,8,0.25)', g);
-  signBoard(g, 'MUSIC HALLS - ' + theme, '#1a060e', '#e0b850');
 }
 
 /* ----- animation for zones 2 and 3 (called from GameEngine.drawDecor) ----- */
@@ -1803,7 +1805,7 @@ function renderRoomBG(room) {
       drawText('PROF. CORASSA', W - 20, 206, '#a33', 1, 'right', g);
     } else { R(W - 10, 184, 8, 3, '#1f6', g); drawText('EXIT', W - 20, 196, '#2c6', 1, 'right', g); }
   }
-  drawText(room.name, 22, 6, P.stencil, 2, 'left', g);
+  if (room.zone !== 2 && room.zone !== 3) drawText(room.name, 22, 6, P.stencil, 2, 'left', g);
   return c;
 }
 
@@ -5561,7 +5563,7 @@ function renderModernBG(room) {
   const vg = g.createRadialGradient(W / 2, ROOM_H / 2, 80, W / 2, ROOM_H / 2, 300); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
   g.fillStyle = vg; g.fillRect(0, 0, W, ROOM_H);
   g.fillStyle = rgba(tint.light, 0.04); g.fillRect(0, 0, W, ROOM_H);
-  drawText(room.name, 22, 6, '#4e5c5a', 2, 'left', g);
+  if (!themed) drawText(room.name, 22, 6, '#4e5c5a', 2, 'left', g);
   if (!themed) for (let k = 0; k < 3; k++) M.drips.push({ x: ri(30, W - 30), y0: ri(4, 120), t: Rn() * 3 });
   return c;
 }
