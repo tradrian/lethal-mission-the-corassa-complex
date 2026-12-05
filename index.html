@@ -133,6 +133,45 @@ function wrapText(str, max) {
   return lines;
 }
 
+/* ============================== DEV CHEAT (development only) ==============================
+   Type "peter" during play: for 40 seconds the countdown is frozen (no death penalty either)
+   and the room's security terminal can always disable its robots. After 40 s everything
+   reactivates automatically. Typing "peter" again turns it off early.
+   TO REMOVE BEFORE RELEASE: set DEV_CHEATS = false, or delete this block and every line
+   tagged "DEV_CHEAT". */
+const DEV_CHEATS = true;
+const DevCheat = {
+  on: false, t: 0, buf: '', word: 'peter', DURATION: 40,
+  key(e) {
+    if (!DEV_CHEATS || !e.key || e.key.length !== 1) return;
+    const st = GameEngine.state;
+    if (st === 'TITLE_SCREEN' || st === 'COMPUTER_VIEW' || st === 'PROTOCOL_VIEW' || st === 'GAME_OVER' || st === 'VICTORY') { this.buf = ''; return; }
+    this.buf = (this.buf + e.key.toLowerCase()).slice(-this.word.length);
+    if (this.buf !== this.word) return;
+    this.buf = '';
+    GameEngine.paused = false;                     // the "p" in "peter" toggles pause; undo that
+    if (this.on) { this.stop(); return; }
+    this.on = true; this.t = this.DURATION;
+    GameEngine.notify('DEV CHEAT ON (' + this.DURATION + 'S): TIMER FROZEN, TERMINALS DISABLE ROBOTS', '#ff60ff', 3);
+    if (GameEngine.state === 'TERMINAL_VIEW') SecuritySystem.buildOpts();
+    AudioManager.click();
+  },
+  update(dt) {
+    if (!this.on || GameEngine.paused) return;
+    this.t -= dt;
+    if (this.t <= 0) this.stop();
+  },
+  stop() {
+    const G = GameEngine;
+    this.on = false; this.t = 0;
+    if (G.snoozeT > 0) { G.snoozeT = 0.01; G.robotFreeze = 0; }   // existing path announces ROBOTS REACTIVATED
+    G.notify('DEV CHEAT OFF: TIMER AND ROBOTS REACTIVATED', '#c0c0c0', 3);
+    if (G.state === 'TERMINAL_VIEW') SecuritySystem.buildOpts();
+    AudioManager.click();
+  }
+};
+/* ============================ END DEV CHEAT ============================ */
+
 /* ------------------------------ INPUT ------------------------------ */
 const Input = {
   down: new Set(), pressed: new Set(), typed: [],
@@ -145,6 +184,7 @@ const Input = {
       if (block.includes(k) || ((k === 'Backspace' || k === 'Tab') && (GameEngine.state === 'COMPUTER_VIEW' || GameEngine.state === 'PROTOCOL_VIEW'))) e.preventDefault();
       if (e.key && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter')) { Input.typed.push(e.key); if (Input.typed.length > 64) Input.typed.shift(); }
       AudioManager.init();
+      DevCheat.key(e);                                                // DEV_CHEAT
     });
     window.addEventListener('keyup', e => { Input.down.delete(Input.norm(e)); });
     window.addEventListener('blur', () => { Input.down.clear(); });
@@ -2992,6 +3032,7 @@ const SecuritySystem = {
     const room = GameEngine.room, t = this.term;
     this.opts = [
       { id: 'lift', text: 'RESET LIFT PLATFORM IN THIS ROOM.' },
+      DevCheat.on ? { id: 'robots', text: 'DEV: DISABLE ROBOTS IN THIS ROOM.' } :     // DEV_CHEAT
       { id: 'robots', text: GameEngine.snoozeUsed[room.zone] ? 'ZONE ' + room.zone + ' SNOOZE CODE ALREADY USED.' : 'TEMPORARILY DISABLE ROBOTS IN THIS ROOM.', off: !!GameEngine.snoozeUsed[room.zone] }
     ];
     this.opts.push({ id: 'logoff', text: 'LOG OFF.', bottom: true });
@@ -3007,6 +3048,11 @@ const SecuritySystem = {
         else { Lift.start(240, false, 0); this.say(['LIFT PLATFORM RESET', 'TO GROUND LEVEL.'], true); }
         break;
       case 'robots':
+        if (DevCheat.on) {                                                                // DEV_CHEAT
+          if (!RobotAI.list.length) this.say(['NO ACTIVE ROBOTS', 'DETECTED IN THIS ROOM.'], true);
+          else { G.snoozeT = G.robotFreeze = DevCheat.t; this.say(['DEV CHEAT: ROBOTS', 'DISABLED FOR ' + Math.ceil(DevCheat.t) + ' SECONDS.'], true); }
+          break;
+        }
         if (G.snoozeUsed[room.zone]) this.say(['ACCESS DENIED.', 'THE ROBOT SNOOZE CODE', 'OF ZONE ' + room.zone + ' WAS ALREADY USED.'], false);
         else if (!RobotAI.list.length) this.say(['NO ACTIVE ROBOTS', 'DETECTED IN THIS ROOM.'], true);
         else {
@@ -3615,7 +3661,7 @@ const GameEngine = {
     this.deathT += dt;
     if (this.deathPhase === 0 && this.deathT >= 2.3) {
       this.deathPhase = 1; this.penaltyT = 0;
-      this.time = Math.max(0, this.time - PENALTY);
+      if (!DevCheat.on) this.time = Math.max(0, this.time - PENALTY);   // DEV_CHEAT: no penalty
       AudioManager.alarm();
       if (this.time <= 0) { this.gameOver(); return; }
     }
@@ -3788,7 +3834,7 @@ const GameEngine = {
   notify(text, color = '#fff', dur = 3.5) { this.note = { lines: wrapText(text, 62), color, t: dur }; },
   float(text, x, y, color) { if (this.scene === 'room') this.floaters.push({ text, x, y, color, t: 1.2 }); },
   flashScreen(c, a) { this.flash = { c, a }; },
-  tickTime(dt) { this.time -= dt * TIME_SCALE; if (this.time <= 0) { this.time = 0; this.gameOver(); } },
+  tickTime(dt) { if (DevCheat.on) return; /* DEV_CHEAT */ this.time -= dt * TIME_SCALE; if (this.time <= 0) { this.time = 0; this.gameOver(); } },
   tickMessages(dt) {
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t -= dt; f.y -= 14 * dt; if (f.t <= 0) this.floaters.splice(i, 1); }
     if (this.note) { this.note.t -= dt; if (this.note.t <= 0) this.note = null; }
@@ -3799,6 +3845,7 @@ const GameEngine = {
   /* ---------- main update ---------- */
   update(dt) {
     this.t += dt;
+    DevCheat.update(dt);                                              // DEV_CHEAT
     const st = this.state;
     if (st === 'TITLE_SCREEN') {
       if (!this.unlocked) {                           // browsers only allow audio after a first interaction
@@ -4070,7 +4117,7 @@ const GameEngine = {
     R(0, 0, W, HUD_H, '#05070c'); R(0, HUD_H - 2, W, 1, '#2a3550'); R(0, HUD_H - 1, W, 1, '#0d1220');
     const low = this.time < 1800;
     const tc = low ? ((Math.floor(this.t * 3) % 2) ? '#ff4040' : '#ffb0b0') : '#7cfc9a';
-    drawText('TIME REMAINING: ' + fmtTime(this.time), 6, 5, tc);
+    drawText('TIME REMAINING: ' + fmtTime(this.time), 6, 5, DevCheat.on ? '#ff60ff' : tc);   // DEV_CHEAT
     drawText('ROOMS: ' + WorldManager.completedCount() + '/30', 172, 5, '#ffd34a');
     drawText('DEATHS: ' + this.deaths, 262, 5, '#c08080');
     drawText(this.locationName(), 474, 5, '#6aa0ff', 1, 'right');
@@ -4083,6 +4130,7 @@ const GameEngine = {
       else if (room.detector && room.detector.offT > 0) { obj = 'MOTION DETECTOR OFFLINE - REARMING IN ' + Math.ceil(room.detector.offT) + 'S'; oc = room.detector.offT <= 5 && blink ? '#ff4040' : '#5cff7a'; }
     }
     drawText(obj, 6, 19, oc);
+    if (DevCheat.on) drawText('DEV CHEAT: ' + Math.ceil(DevCheat.t) + 'S', 474, 19, '#ff60ff', 1, 'right');   // DEV_CHEAT
   },
   drawOverlays(bottom) {
     const n = bottom && this.state === 'CHESS_VIEW' ? null : this.note;
