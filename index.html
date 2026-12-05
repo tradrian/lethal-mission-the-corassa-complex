@@ -245,7 +245,7 @@ const AudioManager = {
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       // pre-render the scream samples off the critical path (no hitch at the moment of death)
-      setTimeout(() => { try { const c = this.screamCache = {}; c['2.2|1|true'] = this.screamBuf(2.2, 1, true); c['2.6|1|false'] = this.screamBuf(2.6, 1, false); } catch (e) { /* render on demand */ } }, 300);
+      setTimeout(() => { try { const c = this.screamCache = {}; c['1|1|true'] = this.screamBuf(1.0, 1, true); c['1.2|1|false'] = this.screamBuf(1.2, 1, false); } catch (e) { /* render on demand */ } }, 300);
       // persistent robot hum
       const ho = a.createOscillator(); ho.type = 'sawtooth'; ho.frequency.value = 58;
       const ho2 = a.createOscillator(); ho2.type = 'square'; ho2.frequency.value = 117.3;
@@ -396,7 +396,7 @@ const AudioManager = {
   },
   scream(opts) {
     if (!this.ready) return null;
-    const o_ = opts || {}, a = this.ctx, t = a.currentTime, dur = o_.dur || 2.6, vol = o_.vol || 0.32, pm = o_.pitch || 1;
+    const o_ = opts || {}, a = this.ctx, t = a.currentTime, dur = o_.dur || 1.2, vol = o_.vol || 0.32, pm = o_.pitch || 1;
     const key = dur + '|' + pm + '|' + !!o_.shriek, cache = this.screamCache || (this.screamCache = {});
     const n = a.createBufferSource(); n.buffer = cache[key] || (cache[key] = this.screamBuf(dur, pm, !!o_.shriek));
     n.playbackRate.value = frand(0.95, 1.05);                                                     // a slightly different yell each time
@@ -413,7 +413,7 @@ const AudioManager = {
     };
   },
   // Peter's death scream (robot beam / electric trap / spikes): the classic long falling "AAAAAaaahhh"
-  deathScream() { return this.scream({ dur: 2.2, vol: 0.5, pitch: 1.0, shriek: true }); },
+  deathScream() { return this.scream({ dur: 1.0, vol: 0.5, pitch: 1.0, shriek: true }); },
   splat() { this.noise(0.25, 0.4, 'lowpass', 700); this.tone('sine', 130, 30, 0.3, 0.25); this.noise(0.06, 0.25, 'highpass', 3000); },
   liftDing() { this.tone('triangle', 988, 988, 0.15, 0.06); this.tone('triangle', 784, 784, 0.25, 0.06, 0.12); },
   victory() {
