@@ -139,6 +139,8 @@ function wrapText(str, max) {
    and the room's security terminal can always disable its robots. After 40 s everything
    reactivates automatically. Typing "peter" again turns it off early.
    Type "zz1" .. "zz5" during play to jump to the first room of that zone.
+   Type "t1" / "t2" / "t3" to jump to the last room of zone 1 / 2 / 3 (chess, protocol numbers,
+   SoundMON) with everything that room needs already collected.
    TO REMOVE BEFORE RELEASE: set DEV_CHEATS = false, or delete this block and every line
    tagged "DEV_CHEAT". */
 const DEV_CHEATS = true;
@@ -151,6 +153,8 @@ const DevCheat = {
     this.buf = (this.buf + e.key.toLowerCase()).slice(-8);
     const zm = this.buf.match(/zz([1-5])$/);
     if (zm) { this.buf = ''; this.warp(+zm[1]); return; }
+    const tm = this.buf.match(/t([1-3])$/);
+    if (tm) { this.buf = ''; this.testRoom(+tm[1]); return; }
     if (!this.buf.endsWith(this.word)) return;
     this.buf = '';
     GameEngine.paused = false;                     // the "p" in "peter" toggles pause; undo that
@@ -167,6 +171,19 @@ const DevCheat = {
     if (G.scene === 'room' && G.room) Lift.save(G.room);
     G.enterRoom(n, room.exits.L || !room.exits.R ? { x: 7, y: 240, facing: 1 } : { x: W - 7, y: 240, facing: -1 });
     G.notify('DEV WARP: ZONE ' + z + ' (ROOM ' + n + ')', '#ff60ff', 2.5);
+    AudioManager.click();
+  },
+  // "t1" / "t2" / "t3": jump to the last room of zone 1 / 2 / 3 with everything it needs (development only)
+  testRoom(z) {
+    const G = GameEngine, n = [6, 12, 18][z - 1], room = WorldManager.room(n);
+    if (G.state === 'SOUNDMON_VIEW' || G.state === 'CHESS_VIEW' || G.state === 'POCKET_VIEW' || G.state === 'TERMINAL_VIEW') G.state = 'PLAYING';
+    if (z === 1) G.chessFound = shuffle(CHESS_PIECES.map(p => p[0] + '@' + p[1]));
+    if (z === 2) { G.z2nums = shuffle(Z2_NUMBERS.slice()); G.clueCount[2] = 6; G.z2tries = Z2_ATTEMPTS; G.z2T = 0; }
+    if (z === 3) SoundMon.free = true;
+    G.paused = false; AudioManager.liftOn(false);
+    if (G.scene === 'room' && G.room) Lift.save(G.room);
+    G.enterRoom(n, room.stairs ? { x: room.stairs.x + 16, y: 240, facing: 1 } : { x: W - 7, y: 240, facing: -1 });
+    G.notify('DEV TEST: ROOM ' + n + ' - ' + ['ALL 20 CHESS PIECES GIVEN', 'ALL 6 PROTOCOL NUMBERS GIVEN', 'SOUNDMON PLAYABLE WITHOUT ITS PARTS'][z - 1], '#ff60ff', 3);
     AudioManager.click();
   },
   update(dt) {
@@ -672,7 +689,7 @@ const NOTHING_MSG = [
 
 /* ----- complex layout (from the game plan) ----- */
 const ZONE_OF = n => n <= 6 ? 1 : n <= 12 ? 2 : n <= 18 ? 3 : n <= 24 ? 4 : n <= 30 ? 5 : 6;
-const REASONING = { 6: 'chess', 12: 'protocol', 18: 'key2', 24: 'key3' };
+const REASONING = { 6: 'chess', 12: 'protocol', 18: 'soundmon', 24: 'key3' };
 const SHAFTS = {
   A1: { zone: 1, stops: [{ L: 1 }, { L: 2 }, { L: 3 }, { L: 4 }, { L: 5 }, { R: 'P1' }] },
   A2: { zone: 2, stops: [{ L: 7, R: 8 }, { L: 9, R: 10 }, { R: 11 }, { L: 'P1', R: 'P2' }] },
@@ -726,9 +743,8 @@ const Z2_LAYOUTS = {
 const z2Stops = cb => cb.stops || Array.from({ length: cb.hi - cb.lo + 1 }, (_, i) => cb.lo + i);
 const z2Reach = cb => { const st = z2Stops(cb); return st[st.length - 1] + (cb.fault === 'short' ? 1 : 0); };
 const z2NearShaft = (lay, c) => lay.cabins.some(cb => c >= cb.c - 1 && c <= cb.c + 2);
-const ZONE3_FRAGS = ["FRAGMENT 1/6 OF SECONDARY PASSWORD THREE: 'CA'.", "FRAGMENT 2/6 OF SECONDARY PASSWORD THREE: 'PUT'.",
-  "FRAGMENT 3/6 OF SECONDARY PASSWORD THREE: 'DR'.", "FRAGMENT 4/6 OF SECONDARY PASSWORD THREE: 'AC'.",
-  "FRAGMENT 5/6 OF SECONDARY PASSWORD THREE: 'ON'.", "FRAGMENT 6/6 OF SECONDARY PASSWORD THREE: 'IS'. (TWO WORDS: 5 + 9 LETTERS)"];
+// zone 3: parts of the SoundMON memory game (4 colour pads, 8 batteries, 1 speaker), hidden in rooms 13-17
+const SMON_PARTS = ['R', 'B', 'Y', 'G', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'SPK'];
 const ZONE4_FRAGS = ["LETTERS 1-2 OF SECONDARY PASSWORD FOUR: 'SW'.", "LETTERS 3-4 OF SECONDARY PASSWORD FOUR: 'OR'.",
   "LETTERS 5-6 OF SECONDARY PASSWORD FOUR: 'DF'.", "LETTERS 7-8 OF SECONDARY PASSWORD FOUR: 'IS'.", "LETTER 9 OF SECONDARY PASSWORD FOUR: 'H'. (ONE WORD)"];
 
@@ -792,7 +808,7 @@ const WorldManager = {
       (rm.stairs && r === 15 && c >= rm.stairs.x / TS - 1 && c <= rm.stairs.x / TS + 2);
     if (type === 'fuse') {
       const low = rm.furniture.filter(f => f.floorY >= LEVEL_ROWS[1] * TS);
-      const plain = low.filter(f => !f.content || !['chess', 'clue'].includes(f.content.type));
+      const plain = low.filter(f => !f.content || !['chess', 'clue', 'smon'].includes(f.content.type));
       const f = pick(plain.length ? plain : low);
       if (!f) return this.setupLiftPuzzle(rm, 'gear');
       f.fuse = true;
@@ -835,7 +851,7 @@ const WorldManager = {
     }
     // the protected object should be worth the risk: move a valuable item into the zone
     const zoneF = rm.furniture.filter(f => inZone(d, f));
-    const valuable = f => f.content && ['chess', 'clue', 'time'].includes(f.content.type);
+    const valuable = f => f.content && ['chess', 'clue', 'time', 'smon'].includes(f.content.type);
     if (zoneF.length && !zoneF.some(valuable)) {
       const src = rm.furniture.find(f => !inZone(d, f) && valuable(f)) ;
       const dst = zoneF[0];
@@ -885,10 +901,10 @@ const WorldManager = {
     }
   },
   allLevelsSearchable(room) {
-    if (room.isFinal || room.n === 6 || room.n === 12) return true;     // single-deck stair rooms and the final lab
+    if (room.isFinal || room.n === 6 || room.n === 12 || room.n === 18) return true;     // single-deck stair rooms and the final lab
     return LEVEL_ROWS.every(r => room.furniture.some(f => f.floorY === r * TS));
   },
-  minFurniture(n) { if (n === 6 || n === 12) return 0; return n <= 5 ? 4 : (Z2_LAYOUTS[n] ? 3 : (n >= 13 && n <= 23 ? 2 : 1)); },
+  minFurniture(n) { if (n === 6 || n === 12 || n === 18) return 0; return n <= 5 ? 4 : (Z2_LAYOUTS[n] ? 3 : (n >= 13 && n <= 23 ? 2 : 1)); },
   /* ---------- zone 2 multi-lift rooms ---------- */
   // hide the six numbers: one per room 7-11 in its hardest spot, the sixth in a random room; a number may replace a bonus
   hideZone2Numbers() {
@@ -962,10 +978,9 @@ const WorldManager = {
     // zone 2: one clue per room 7-11, inside its specific object
     this.hideZone2Numbers();
 
-    // zone 3 / zone 4 fragments
-    const z3 = shuffle(ZONE3_FRAGS.map((t, i) => ({ t, i })));
-    const z3rooms = [13, 14, 15, 16, 17, 17];
-    z3.forEach((fr, i) => { const f = R_[z3rooms[i]].furniture.find(f => !f.content); if (f) f.content = { type: 'clue', zone: 3, key: fr.i, item: 'DATA FRAGMENT', text: fr.t }; });
+    // zone 3: the SoundMON parts (4 colour pads, 8 batteries, 1 speaker) inside furniture of rooms 13-17
+    this.hideSoundmonParts();
+    // zone 4 fragments
     shuffle(ZONE4_FRAGS.map((t, i) => ({ t, i }))).forEach((fr, i) => { const f = R_[19 + i].furniture.find(f => !f.content); if (f) f.content = { type: 'clue', zone: 4, key: fr.i, item: 'DATA FRAGMENT', text: fr.t }; });
     // hints, time bonuses, nothing
     const free = [];
@@ -976,8 +991,27 @@ const WorldManager = {
     for (const h of shuffle(HINTS.slice())) { if (k >= free.length) break; free[k++].content = { type: 'hint', text: h }; }
     while (k < free.length) free[k++].content = { type: 'nothing' };
   },
+  hideSoundmonParts() {
+    const R_ = this.rooms, rooms = shuffle([13, 14, 15, 16, 17]);
+    const pools = {}; rooms.forEach(n => pools[n] = shuffle(R_[n].furniture.filter(f => !f.content)));
+    shuffle(SMON_PARTS.slice()).forEach((part, i) => {
+      const n = rooms[i % rooms.length], f = pools[n].shift();
+      if (f) { f.content = { type: 'smon', parts: [part] }; return; }
+      const host = R_[n].furniture.find(f => f.content && f.content.type === 'smon') || R_[n].furniture[0];   // room ran out of furniture: share one
+      if (host && host.content && host.content.type === 'smon') host.content.parts.push(part); else if (host) host.content = { type: 'smon', parts: [part] };
+    });
+  },
   genRoom(n, exits, stairs) {
     const zone = ZONE_OF(n), isFinal = n === 31, reasoning = REASONING[n] || null;
+    if (n === 18) {                                     // the SoundMON acoustics lab: one deck, reached from lift A3
+      const T6 = [];
+      for (let r = 0; r < ROWS; r++) { const row = new Array(COLS).fill(0); row[0] = 1; row[COLS - 1] = (r >= 12 && r <= 14) ? 0 : 1; T6.push(row); }
+      for (let c = 1; c < COLS - 1; c++) T6[15][c] = 1;
+      return { n, zone, isFinal: false, isStart: false, isLab: false, hasL: false, hasR: true, exits, tiles: T6, pits: [], traps: [], furniture: [], robots: [],
+        terminal: null, detector: null, stairs: null, special: { kind: 'soundmon', x: 232, floorY: 240, w: 16 },
+        solved: false, liftY: -999, noShaft: true, name: 'ROOM 18', seed: irnd(1, 1e9), visited: false, bg: null,
+        pal: { bg: '#1c1430', panel: '#261c40', panelL: '#4a3a78', seam: '#120c22', accentD: '#160f2a', pipe: '#3a2c5a', pipeL: '#6a5aa0', tile: '#2a2040', tileL: '#5a4a8a', tileD: '#140c24', wall: '#100a1e', wallL: '#4a3a78', screen: '#0b3b2a', screenL: '#46e08a', stencil: '#4a3a78' } };
+    }
     if (n === 6 || n === 12) {
       const T6 = [];
       for (let r = 0; r < ROWS; r++) { const row = new Array(COLS).fill(0); row[0] = 1; row[COLS - 1] = 1; T6.push(row); }
@@ -1367,6 +1401,7 @@ function renderRoomBG(room) {
   if (GameEngine.modern && room.n !== 6 && !room.noShaft && !room.isFinal) return renderModernBG(room);
   room.modern = null;
   if (room.n === 6) return renderChessHall(room);
+  if (room.n === 18) return renderSoundLab(room);
   const c = document.createElement('canvas'); c.width = W; c.height = ROOM_H;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const Rn = mulberry32(room.seed);
@@ -2703,6 +2738,252 @@ const ProtocolScreen = {
   }
 };
 
+/* ------------------------------ SOUNDMON (ROOM 18): colour-sequence memory game ------------------------------ */
+// diamond layout: 0 top, 1 right, 2 bottom, 3 left. Tones follow the classic memory-toy pitches.
+const SMON_PADS = [
+  { id: 'R', name: 'RED', base: '#c8202c', lit: '#ff8a80', deep: '#4a080c', freq: 310 },
+  { id: 'B', name: 'BLUE', base: '#1f56c8', lit: '#9cc8ff', deep: '#0a1a4a', freq: 209 },
+  { id: 'Y', name: 'YELLOW', base: '#d8a810', lit: '#fff29a', deep: '#4a3804', freq: 252 },
+  { id: 'G', name: 'GREEN', base: '#1c9238', lit: '#9affb0', deep: '#083a16', freq: 415 }
+];
+const SMON_KEYS = [['ArrowUp', 'KeyW', 'Digit1', 'Numpad8'], ['ArrowRight', 'KeyD', 'Digit2', 'Numpad6'], ['ArrowDown', 'KeyS', 'Digit3', 'Numpad2'], ['ArrowLeft', 'KeyA', 'Digit4', 'Numpad4']];
+// 5 sequences, easy to hard: target length, light-on time and gap (seconds)
+const SMON_LEVELS = [{ len: 4, on: 0.60, gap: 0.20 }, { len: 6, on: 0.50, gap: 0.16 }, { len: 8, on: 0.42, gap: 0.13 }, { len: 10, on: 0.34, gap: 0.10 }, { len: 12, on: 0.28, gap: 0.08 }];
+const SMON_TIMEOUT = 4;                 // seconds to press the next pad before it counts as a mistake
+const SMON_DEV = { x: 240, y: 150, ro: 86, ri: 34 };   // device geometry on the hi-res screen (logical coords)
+const SoundMon = {
+  mode: 'idle', cleared: 0, seq: [], idx: 0, t: 0, on: false, lit: -1, litT: 0, msg: null, flash: 0, free: false,
+  resetAll() { this.mode = 'idle'; this.cleared = 0; this.seq = []; this.lit = -1; this.msg = null; this.free = false; },
+  missing() { const P = GameEngine.smonParts; return SMON_PARTS.length - P.length; },
+  ready() { return this.free || this.missing() <= 0; },
+  has(id) { return this.free || GameEngine.smonParts.includes(id); },
+  level() { return SMON_LEVELS[Math.min(this.cleared, SMON_LEVELS.length - 1)]; },
+  open() {
+    GameEngine.state = 'SOUNDMON_VIEW'; AudioManager.termOn();
+    this.lit = -1; this.litT = 0;
+    if (GameEngine.room.solved) { this.mode = 'won'; this.cleared = SMON_LEVELS.length; this.say('ALL 5 SEQUENCES COMPLETED. THE SOUNDMON IS SILENT NOW.', '#8affa0'); }
+    else if (!this.ready()) { this.mode = 'off'; this.say('THE SOUNDMON IS INCOMPLETE - ' + this.missing() + ' PARTS MISSING. SEARCH ROOMS 13 TO 17.', '#ffd88a'); }
+    else { this.mode = 'idle'; this.say(this.cleared ? 'PRESS START TO PLAY SEQUENCE ' + (this.cleared + 1) + ' OF 5' : 'ALL PARTS INSTALLED. PRESS START TO PLAY!', '#ffd88a'); }
+  },
+  close() { if (this.mode !== 'off' && this.mode !== 'won') this.mode = 'idle'; this.lit = -1; GameEngine.state = 'PLAYING'; AudioManager.click(); },
+  say(text, c) { this.msg = { text, c: c || '#ffd88a' }; },
+  tone(i, dur) { const f = SMON_PADS[i].freq; AudioManager.tone('triangle', f, f, dur, 0.16); AudioManager.tone('square', f, f, dur, 0.035); },
+  light(i, dur) { this.lit = i; this.litT = dur; this.tone(i, dur); },
+  begin() { this.seq = []; this.mode = 'intro'; this.t = 1.3; AudioManager.termOn(); const L = this.level(); this.say('SEQUENCE ' + (this.cleared + 1) + ' OF 5 - REPEAT ' + L.len + ' NOTES. WATCH AND LISTEN...', '#ffd88a'); },
+  addStep() { this.seq.push(Math.floor(Math.random() * 4)); this.mode = 'show'; this.idx = 0; this.on = false; this.t = 0.55; },
+  speed() { const n = this.seq.length; return n >= 9 ? 0.78 : n >= 5 ? 0.88 : 1; },   // like the classic toy: faster after the 5th and 9th note
+  update(dt) {
+    if (Input.wasPressed('Escape', 'KeyE', 'KeyI')) { this.close(); return; }
+    if (this.litT > 0) { this.litT -= dt; if (this.litT <= 0) this.lit = -1; }
+    if (this.flash > 0) this.flash -= dt;
+    const L = this.level();
+    switch (this.mode) {
+      case 'idle': if (Input.wasPressed('Enter', 'Space')) this.begin(); break;
+      case 'intro': this.t -= dt; if (this.t <= 0) this.addStep(); break;
+      case 'show':
+        this.t -= dt;
+        if (this.t > 0) break;
+        if (this.on) { this.on = false; this.lit = -1; this.litT = 0; this.idx++; this.t = L.gap * this.speed(); }
+        else if (this.idx < this.seq.length) { this.on = true; const d = L.on * this.speed(); this.light(this.seq[this.idx], d); this.t = d; }
+        else { this.mode = 'input'; this.idx = 0; this.t = SMON_TIMEOUT; this.say('YOUR TURN: ' + this.seq.length + (this.seq.length === 1 ? ' NOTE' : ' NOTES') + ' (' + this.seq.length + '/' + L.len + ')', '#9fd0ff'); }
+        break;
+      case 'input':
+        this.t -= dt;
+        if (this.t <= 0) { this.fail('TOO SLOW!'); break; }
+        for (let i = 0; i < 4; i++) if (Input.wasPressed(...SMON_KEYS[i])) { this.press(i); break; }
+        break;
+      case 'good': this.t -= dt; if (this.t <= 0) { if (this.seq.length >= L.len) this.clear(); else this.addStep(); } break;
+      case 'clear': this.t -= dt; if (this.t <= 0) { if (this.cleared >= SMON_LEVELS.length) this.win(); else this.begin(); } break;
+      case 'fail': this.t -= dt; if (this.t <= 0) this.begin(); break;
+      case 'won': if (Math.random() < 0.03) this.light(Math.floor(Math.random() * 4), 0.12); break;
+    }
+  },
+  press(i) {
+    if (this.mode === 'idle' || this.mode === 'won') { this.light(i, 0.2); return; }   // free play
+    if (this.mode !== 'input') return;
+    this.light(i, 0.24);
+    if (i !== this.seq[this.idx]) { this.fail('WRONG PAD! THAT WAS ' + SMON_PADS[i].name + ', NOT ' + SMON_PADS[this.seq[this.idx]].name + '.'); return; }
+    this.idx++; this.t = SMON_TIMEOUT;
+    if (this.idx >= this.seq.length) { this.mode = 'good'; this.t = 0.75; this.say('CORRECT! ' + this.seq.length + '/' + this.level().len, '#8affa0'); }
+  },
+  fail(why) {
+    // GUESS: a mistake restarts the current sequence with a new random pattern; sequences already won are kept
+    this.mode = 'fail'; this.t = 2.4; this.lit = -1; this.litT = 0; this.flash = 1.0;
+    AudioManager.tone('sawtooth', 72, 58, 1.1, 0.16); AudioManager.tone('square', 42, 42, 1.1, 0.08);
+    this.say(why + ' SEQUENCE ' + (this.cleared + 1) + ' RESTARTS WITH A NEW PATTERN.', '#ff6060');
+    AudioManager.speak('Wrong note, Mr. Swift.');
+  },
+  clear() {
+    this.cleared++; this.mode = 'clear'; this.t = 2.0;
+    [0, 1, 2, 3, 0, 1, 2, 3].forEach((p, k) => setTimeout(() => { if (GameEngine.state === 'SOUNDMON_VIEW') this.light(p, 0.09); }, 80 + k * 95));
+    this.say(this.cleared >= SMON_LEVELS.length ? 'SEQUENCE 5 COMPLETE!' : 'SEQUENCE ' + this.cleared + ' COMPLETE! GET READY FOR SEQUENCE ' + (this.cleared + 1) + '...', '#8affa0');
+  },
+  win() {
+    this.mode = 'won';
+    this.say('ALL 5 SEQUENCES COMPLETED! THE ROOM 18 LOCK IS SOLVED.', '#8affa0');
+    GameEngine.onSoundmonSolved();
+  },
+  padAt(pt) {
+    const D = SMON_DEV, dx = pt.x - D.x, dy = pt.y - D.y, d = Math.hypot(dx, dy);
+    if (d < D.ri || d > D.ro + 4) return d < D.ri ? 'hub' : -1;
+    return (Math.round(Math.atan2(dy, dx) / (Math.PI / 2)) + 5) % 4;
+  },
+  onMouse(pt) {
+    if (pt.x > 384 && pt.x < 468 && pt.y > 262 && pt.y < 280) { this.close(); return; }
+    const hit = this.padAt(pt);
+    if (hit === 'hub') { if (this.mode === 'idle') this.begin(); return; }
+    if (hit >= 0 && this.mode !== 'off' && this.has(SMON_PADS[hit].id)) this.press(hit);
+  }
+};
+const smonPartName = q => q === 'BAT' ? 'A BATTERY' : q === 'SPK' ? 'THE SPEAKER' : 'THE ' + SMON_PADS.find(p => p.id === q).name + ' PAD';
+
+/* ----- SoundMON device drawn on the hi-res layer (logical 480x288 coordinates) ----- */
+function drawSoundmonDevice(c, cx, cy, ro, ri, opt) {
+  const { t, lit, has, power, speaker, logo } = opt, k = ro / 86;
+  // octagonal chassis with chrome trim
+  const oct = r => { c.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } c.closePath(); };
+  c.save(); c.shadowColor = 'rgba(0,0,0,0.7)'; c.shadowBlur = 14 * k; c.shadowOffsetY = 4 * k;
+  let g = c.createLinearGradient(cx - ro, cy - ro, cx + ro, cy + ro); g.addColorStop(0, '#d8dce4'); g.addColorStop(0.5, '#7a808c'); g.addColorStop(1, '#3a3e48');
+  oct(ro + 16 * k); c.fillStyle = g; c.fill(); c.restore();
+  g = c.createLinearGradient(0, cy - ro, 0, cy + ro); g.addColorStop(0, '#2a2438'); g.addColorStop(1, '#120e1c');
+  oct(ro + 12 * k); c.fillStyle = g; c.fill();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = ro + 9 * k; c.fillStyle = '#8a8e9a'; c.beginPath(); c.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.6 * k, 0, 7); c.fill(); }
+  c.fillStyle = '#05040a'; c.beginPath(); c.arc(cx, cy, ro + 4 * k, 0, 7); c.fill();
+  // the four pads
+  const gap = 0.10;
+  for (let i = 0; i < 4; i++) {
+    const P = SMON_PADS[i], mid = -Math.PI / 2 + i * Math.PI / 2, a0 = mid - Math.PI / 4 + gap, a1 = mid + Math.PI / 4 - gap;
+    c.beginPath(); c.arc(cx, cy, ro, a0, a1); c.arc(cx, cy, ri + 6 * k, a1, a0, true); c.closePath();
+    if (!has(P.id)) {
+      c.fillStyle = '#1a1824'; c.fill();
+      c.save(); c.setLineDash([3 * k, 3 * k]); c.strokeStyle = '#4a4660'; c.lineWidth = 1 * k; c.stroke(); c.restore();
+      const lx = cx + Math.cos(mid) * (ri + ro) / 2, ly = cy + Math.sin(mid) * (ri + ro) / 2;
+      c.font = 'bold ' + (7 * k) + 'px "Trebuchet MS", Verdana, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#5a5670'; c.fillText(P.name + '?', lx, ly);
+      continue;
+    }
+    const on = lit === i && power;
+    const gr = c.createRadialGradient(cx, cy, ri, cx, cy, ro);
+    gr.addColorStop(0, on ? '#ffffff' : P.base); gr.addColorStop(0.55, on ? P.lit : P.base); gr.addColorStop(1, on ? P.base : P.deep);
+    c.save();
+    if (on) { c.shadowColor = P.lit; c.shadowBlur = 26 * k; }
+    c.fillStyle = power ? gr : P.deep; c.fill(); c.restore();
+    c.strokeStyle = on ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.18)'; c.lineWidth = 1 * k; c.stroke();
+    // embossed note glyph on each pad
+    const lx = cx + Math.cos(mid) * (ri + ro) / 2 * 1.05, ly = cy + Math.sin(mid) * (ri + ro) / 2 * 1.05;
+    c.fillStyle = on ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.25)';
+    c.beginPath(); c.ellipse(lx - 2 * k, ly + 4 * k, 3 * k, 2.2 * k, -0.4, 0, 7); c.fill(); c.fillRect(lx + 0.4 * k, ly - 6 * k, 1.3 * k, 10 * k); c.fillRect(lx + 0.4 * k, ly - 6 * k, 4 * k, 1.5 * k);
+  }
+  // centre hub: logo, speaker grille, start button
+  g = c.createRadialGradient(cx - ri * 0.3, cy - ri * 0.4, 2, cx, cy, ri); g.addColorStop(0, '#3a3450'); g.addColorStop(1, '#0c0a14');
+  c.fillStyle = '#9aa0ac'; c.beginPath(); c.arc(cx, cy, ri + 2 * k, 0, 7); c.fill();
+  c.fillStyle = g; c.beginPath(); c.arc(cx, cy, ri, 0, 7); c.fill();
+  if (speaker) for (let yy = -2; yy <= 2; yy++) for (let xx = -3; xx <= 3; xx++) { if (Math.abs(xx) + Math.abs(yy) > 4) continue; c.fillStyle = '#05040a'; c.beginPath(); c.arc(cx + xx * 3.6 * k, cy + 13 * k + yy * 2.6 * k, 0.9 * k, 0, 7); c.fill(); }
+  else { c.save(); c.setLineDash([2 * k, 2 * k]); c.strokeStyle = '#5a5670'; c.lineWidth = 0.8 * k; c.strokeRect(cx - 12 * k, cy + 7 * k, 24 * k, 12 * k); c.restore(); }
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const f1 = 'italic bold ' + (9 * k) + 'px "Trebuchet MS", Verdana, sans-serif', f2 = 'bold ' + (9.5 * k) + 'px "Trebuchet MS", Verdana, sans-serif';
+  c.font = f1; const w1 = c.measureText('Sound').width; c.font = f2; const w2 = c.measureText('MON').width, x0 = cx - (w1 + w2 + k) / 2;
+  c.textAlign = 'left'; c.font = f1; c.fillStyle = '#ffffff'; c.fillText('Sound', x0, cy - 12 * k);
+  const lg = c.createLinearGradient(x0 + w1, 0, x0 + w1 + w2, 0); ['#ff5050', '#ffd040', '#40d060', '#5090ff'].forEach((col, i) => lg.addColorStop(i / 3, col));
+  c.fillStyle = lg; c.font = f2; c.fillText('MON', x0 + w1 + k, cy - 12 * k); c.textAlign = 'center';
+  if (logo) { c.fillStyle = '#8a86a0'; c.font = (4.6 * k) + 'px "Trebuchet MS", Verdana, sans-serif'; c.fillText(logo, cx, cy - 1 * k); }
+  c.fillStyle = power ? ((Math.floor(t * 2) % 2) ? '#5cff7a' : '#1e6a2e') : '#3a1010'; c.beginPath(); c.arc(cx + ri * 0.72, cy - 3 * k, 1.6 * k, 0, 7); c.fill();
+}
+
+SoundMon.drawHi = function () {
+  const c = HiRes.c, s = HiRes.s, G = GameEngine, t = G.t, D = SMON_DEV;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, HiRes.cv.width, HiRes.cv.height);
+  c.setTransform(s, 0, 0, s, 0, 0); c.imageSmoothingEnabled = true;
+  const font = (px, w) => { c.font = (w || 'bold') + ' ' + px + 'px "Trebuchet MS", "Segoe UI", Verdana, sans-serif'; };
+  const text = (str, x, y, col, px, align, w) => { font(px, w); c.fillStyle = col; c.textAlign = align || 'left'; c.textBaseline = 'middle'; c.fillText(str, x, y); };
+  const box = (x, y, w, h, fill, stroke) => { c.fillStyle = fill; c.fillRect(x, y, w, h); if (stroke) { c.strokeStyle = stroke; c.lineWidth = 0.8; c.strokeRect(x + 0.4, y + 0.4, w - 0.8, h - 0.8); } };
+  // backdrop: acoustic foam wall
+  let g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1e1434'); g.addColorStop(1, '#0a0614'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let y = 30; y < H - 24; y += 12) for (let x = 0; x < W; x += 12) { c.fillStyle = ((x + y) / 12) % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.12)'; c.beginPath(); c.moveTo(x, y + 12); c.lineTo(x + 6, y); c.lineTo(x + 12, y + 12); c.fill(); }
+  if (this.flash > 0) { c.fillStyle = 'rgba(255,40,40,' + (0.25 * this.flash) + ')'; c.fillRect(0, 0, W, H); }
+  // banner
+  g = c.createLinearGradient(0, 0, 0, 26); g.addColorStop(0, '#3a2060'); g.addColorStop(1, '#1a0e30'); c.fillStyle = g; c.fillRect(0, 0, W, 26);
+  c.fillStyle = '#ff5ab4'; c.fillRect(0, 25, W, 1.2);
+  if (this.msg) text(this.msg.text, W / 2, 13, this.msg.c, this.msg.text.length > 70 ? 9 : 10.5, 'center');
+  // device
+  const ready = this.ready();
+  drawSoundmonDevice(c, D.x, D.y, D.ro, D.ri, { t, lit: this.lit, has: id => this.has(id), power: ready, speaker: this.has('SPK'), logo: 'CORASSA ACOUSTICS SM-5' });
+  if (this.mode === 'idle' && Math.floor(t * 2) % 2) text('START', D.x, D.y + 30, '#ffd88a', 6.5, 'center');
+  if (this.mode === 'input') { const f = Math.max(0, this.t / SMON_TIMEOUT); c.strokeStyle = f < 0.35 ? '#ff5050' : '#9fd0ff'; c.lineWidth = 2.2; c.beginPath(); c.arc(D.x, D.y, D.ro + 22, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); c.stroke(); }
+  // left panel: parts
+  box(8, 34, 104, 222, 'rgba(10,6,20,0.85)', '#5a3a8a');
+  text('PARTS INSTALLED', 60, 44, '#ff9ad8', 8, 'center');
+  SMON_PADS.forEach((P, i) => {
+    const y = 60 + i * 16, ok = this.has(P.id);
+    box(16, y - 5, 10, 10, ok ? P.base : '#1a1824', ok ? '#ffffff' : '#4a4660');
+    text(P.name + ' PAD', 32, y, ok ? '#ffffff' : '#6a6680', 7.5);
+  });
+  const bats = this.free ? 8 : G.smonParts.filter(q => q === 'BAT').length;
+  text('BATTERIES  ' + bats + '/8', 16, 130, bats >= 8 ? '#ffffff' : '#6a6680', 7.5);
+  for (let i = 0; i < 8; i++) { const x = 16 + (i % 4) * 22, y = 140 + Math.floor(i / 4) * 22, ok = i < bats; box(x, y + 2, 14, 16, ok ? '#2a2a30' : '#14121c', ok ? '#c8a040' : '#3a3650'); if (ok) { box(x + 4, y, 6, 3, '#c8a040'); box(x + 1, y + 10, 12, 7, '#d8a810'); text('+', x + 7, y + 6, '#ffffff', 6, 'center'); } }
+  const spk = this.has('SPK');
+  text('SPEAKER  ' + (spk ? 'OK' : '--'), 16, 196, spk ? '#ffffff' : '#6a6680', 7.5);
+  c.fillStyle = spk ? '#2a2a30' : '#14121c'; c.beginPath(); c.arc(60, 222, 15, 0, 7); c.fill(); c.strokeStyle = spk ? '#9aa0ac' : '#3a3650'; c.lineWidth = 1.2; c.stroke();
+  if (spk) { c.fillStyle = '#0a0a10'; c.beginPath(); c.arc(60, 222, 9, 0, 7); c.fill(); c.fillStyle = '#5a5a66'; c.beginPath(); c.arc(60, 222, 3, 0, 7); c.fill(); }
+  if (this.free) text('DEV TEST MODE', 60, 248, '#ff60ff', 7, 'center');
+  // right panel: sequences
+  box(368, 34, 104, 222, 'rgba(10,6,20,0.85)', '#5a3a8a');
+  text('SEQUENCES', 420, 44, '#ff9ad8', 8, 'center');
+  SMON_LEVELS.forEach((L, i) => {
+    const y = 64 + i * 22, done = i < this.cleared, cur = i === this.cleared && this.mode !== 'off' && this.mode !== 'won';
+    box(376, y - 8, 88, 17, done ? '#0e3a1a' : cur ? '#3a2a10' : '#14101e', done ? '#5cff7a' : cur ? '#ffd88a' : '#3a3650');
+    text((i + 1) + '. ' + ['EASY', 'NORMAL', 'TRICKY', 'HARD', 'EXPERT'][i], 382, y, done ? '#8affa0' : cur ? '#ffd88a' : '#8a86a0', 7.5);
+    text(done ? 'OK' : L.len + ' NOTES', 458, y, done ? '#8affa0' : '#8a86a0', 7, 'right');
+  });
+  if (this.mode === 'input' || this.mode === 'show' || this.mode === 'good') {
+    text('NOTE ' + (this.mode === 'input' ? this.idx + 1 : this.mode === 'show' ? Math.min(this.idx + 1, this.seq.length) : this.seq.length) + ' OF ' + this.seq.length, 420, 184, '#9fd0ff', 7.5, 'center');
+    text(this.mode === 'show' ? 'WATCH...' : this.mode === 'input' ? 'YOUR TURN' : 'CORRECT!', 420, 198, this.mode === 'input' ? '#9fd0ff' : '#ffd88a', 9, 'center');
+  }
+  text('W / UP     = TOP', 378, 222, '#8a86a0', 6.5); text('D / RIGHT = RIGHT', 378, 232, '#8a86a0', 6.5);
+  text('S / DOWN = BOTTOM', 378, 242, '#8a86a0', 6.5); text('A / LEFT  = LEFT', 378, 252, '#8a86a0', 6.5);
+  // footer
+  text('CLICK THE PADS OR USE W A S D / ARROWS  -  SPACE OR CLICK THE CENTRE: START  -  ESC: LEAVE', 196, 271, '#b8a8d8', 6.8, 'center');
+  box(384, 262, 84, 18, '#2a1020', '#ff8080'); text('LEAVE', 426, 271, '#ff9090', 8, 'center');
+};
+
+/* ----- room 18: the acoustics lab (pixel background, rendered once) ----- */
+function renderSoundLab(room) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = ROOM_H; const g = cv.getContext('2d');
+  R(0, 0, W, ROOM_H, '#1c1430', g);
+  for (let y = 12; y < 236; y += 8) for (let x = 16; x < W - 16; x += 8) {          // acoustic foam wedges
+    const a = ((x + y) / 8) % 2 === 0;
+    R(x, y, 8, 8, a ? '#241a3c' : '#18102a', g); R(x + (a ? 0 : 4), y + 1, 4, 6, a ? '#2e2248' : '#140c24', g);
+  }
+  const stack = (x) => {                                   // speaker stacks
+    for (let k = 0; k < 3; k++) {
+      const y = 240 - (k + 1) * 46;
+      R(x, y, 44, 44, '#0c0a12', g); R(x, y, 44, 2, '#3a3450', g); R(x + 1, y + 2, 1, 41, '#2a2438', g);
+      g.fillStyle = '#2a2638'; g.beginPath(); g.arc(x + 22, y + 26, 13, 0, 7); g.fill();
+      g.fillStyle = '#05040a'; g.beginPath(); g.arc(x + 22, y + 26, 9, 0, 7); g.fill();
+      g.fillStyle = '#4a4660'; g.beginPath(); g.arc(x + 22, y + 26, 3, 0, 7); g.fill();
+      g.fillStyle = '#2a2638'; g.beginPath(); g.arc(x + 22, y + 8, 4, 0, 7); g.fill();
+    }
+  };
+  stack(22); stack(W - 104);
+  for (let i = 0; i < 4; i++) {                             // vinyl records on the wall
+    const x = 96 + i * 18 + (i > 1 ? 252 : 0), y = 30;
+    g.fillStyle = '#08060c'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill();
+    g.fillStyle = ['#ff5050', '#5090ff', '#ffd040', '#40d060'][i]; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill();
+  }
+  R(96, 200, 36, 40, '#2a2040', g); R(96, 200, 36, 2, '#5a4a8a', g);                   // mixing desk
+  for (let k = 0; k < 6; k++) { R(100 + k * 5, 206, 2, 14, '#08060c', g); R(99 + k * 5, 208 + (k * 7) % 10, 4, 2, '#c8c8d8', g); }
+  for (let k = 0; k < 5; k++) R(100 + k * 6, 226, 4, 2, ['#ff5050', '#ffd040', '#40d060', '#40d060', '#5090ff'][k], g);
+  R(348, 200, 36, 40, '#2a2040', g); R(348, 200, 36, 2, '#5a4a8a', g);
+  for (let k = 0; k < 8; k++) R(352 + k * 4, 230 - (k * 5) % 22, 2, (k * 5) % 22 + 4, k > 5 ? '#ff5050' : k > 3 ? '#ffd040' : '#40d060', g);
+  for (let c = 0; c < COLS; c++) { const x = c * TS; R(x, 240, 16, 16, c % 2 ? '#1a1428' : '#221a34', g); R(x, 240, 16, 1, '#5a4a8a', g); }
+  R(0, 241, W, 1, '#ff5ab4', g);
+  R(0, 0, 16, ROOM_H, '#100a1e', g); R(14, 0, 2, ROOM_H, '#4a3a78', g);
+  R(W - 16, 0, 16, ROOM_H, '#100a1e', g); R(W - 16, 0, 2, ROOM_H, '#4a3a78', g);
+  R(W - 16, 192, 16, 48, '#05040a', g); R(W - 16, 190, 16, 2, '#4a3a78', g);           // doorway to lift A3
+  R(W - 10, 184, 8, 3, '#1f6', g); drawText('EXIT', W - 20, 196, '#2c6', 1, 'right', g);
+  R(170, 0, 140, 9, '#100a1e', g); drawText('ACOUSTICS LAB', 240, 1, '#ff9ad8', 1, 'center', g);
+  return cv;
+}
+
 /* ------------------------------ HIGH-RESOLUTION CHESS (overlay canvas at native screen resolution) ------------------------------ */
 const HiRes = {
   cv: null, c: null, s: 1,
@@ -3062,6 +3343,11 @@ const PocketComputer = {
       line(pcs || 'NONE YET.', GREEN_D); y += 3;
       head('PROTOCOL NUMBERS, IN THE ORDER FOUND (' + G.z2nums.length + '/6):');
       line(G.z2nums.length ? G.z2nums.join('  ') : 'NONE YET.', G.z2nums.length ? '#ffd34a' : GREEN_D); y += 3;
+      if (G.doors.D2 || G.smonParts.length) {
+        const bats = G.smonParts.filter(q => q === 'BAT').length, pads = ['R', 'B', 'Y', 'G'].filter(q => G.smonParts.includes(q)).map(q => SMON_PADS.find(P => P.id === q).name);
+        head('SOUNDMON PARTS (' + G.smonParts.length + '/' + SMON_PARTS.length + '):');
+        line('PADS: ' + (pads.length ? pads.join(', ') : 'NONE') + '.  BATTERIES: ' + bats + '/8.  SPEAKER: ' + (G.smonParts.includes('SPK') ? 'YES' : 'NO') + '.', G.smonParts.length ? '#ff9ad8' : GREEN_D); y += 3;
+      }
       head('NOTES & CLUES:');
       if (!G.notes.length) line('NONE YET.', GREEN_D);
       G.notes.forEach(n => line(n));
@@ -3796,7 +4082,7 @@ const GameEngine = {
   gas: { level: 0, active: false, sirenT: 0 }, snoozeT: 0,
   deathT: 0, deathPhase: 0, penaltyT: 0, endT: 0, robotFreeze: 0, fx: [],
   doors: { D1: false, D2: false, D3: false, D4: false }, keys: { 1: false, 2: false, 3: false, 4: false, master: false },
-  finalOpen: false, chessFound: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], z2tries: Z2_ATTEMPTS, z2T: 0, d2T: 0, d2Done: false, prof: null, greeted: false,
+  finalOpen: false, chessFound: [], smonParts: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], z2tries: Z2_ATTEMPTS, z2T: 0, d2T: 0, d2Done: false, prof: null, greeted: false,
   seen: { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() }, snoozeUsed: {},
   markSeen(cid, it) {
     const k = { lift: 'L' + it.shaft, computer: it.id, door: it.id, vwt: 'VWT', roomdoor: 'R' + it.room, finaldoor: 'F31' }[it.kind];
@@ -3808,7 +4094,7 @@ const GameEngine = {
     WorldManager.generate((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
     this.time = TIME_TOTAL; this.deaths = 0; this.paused = false; this.note = null; this.floaters = []; this.flash = null; this.shake = 0;
     this.doors = { D1: false, D2: false, D3: false, D4: false }; this.keys = { 1: false, 2: false, 3: false, 4: false, master: false };
-    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.z2tries = Z2_ATTEMPTS; this.z2T = 0; this.d2T = 0; this.d2Done = false; this.greeted = false; this.room = null;
+    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.smonParts = []; SoundMon.resetAll(); this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.z2tries = Z2_ATTEMPTS; this.z2T = 0; this.d2T = 0; this.d2Done = false; this.greeted = false; this.room = null;
     ComputerTerminal.locks = {}; CorridorScene.doorAnim = {}; CorridorScene.liftAnim = {};
     this.seen = { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() };
     PlayerController.spawn(24, 240, 1);
@@ -4043,6 +4329,7 @@ const GameEngine = {
   useSpecial(s) {
     if (s.kind === 'chess') ChessSystem.open();
     else if (s.kind === 'protoscreen') ProtocolScreen.open();
+    else if (s.kind === 'soundmon') SoundMon.open();
     else if (s.kind === 'console') ComputerTerminal.open(this.computerConfig('R' + this.room.n));
   },
   checkTransitions() {
@@ -4093,6 +4380,14 @@ const GameEngine = {
         this.notify('YOU FOUND A CHESS PIECE: ' + name + ' (' + this.chessFound.length + '/20).' + (this.chessFound.length === 20 ? ' ALL PIECES FOUND! THE BOARD IS IN ROOM 6 (STAIRS L1 FROM ROOM 5).' : ''), '#ffd34a', 4);
         break;
       }
+      case 'smon': {
+        this.smonParts.push(...c.parts);
+        const n = this.smonParts.length, all = n >= SMON_PARTS.length;
+        const names = c.parts.map(smonPartName), bats = this.smonParts.filter(q => q === 'BAT').length;
+        AudioManager.pickup(); this.float('+ ' + names.join(' + '), p.x, p.y - 36, '#ff9ad8');
+        this.notify('YOU FOUND ' + names.join(' AND ') + ' FOR THE SOUNDMON (PARTS ' + n + '/' + SMON_PARTS.length + ', BATTERIES ' + bats + '/8).' + (all ? ' ALL PARTS FOUND! THE SOUNDMON IS IN ROOM 18 (LIFT A3).' : ''), '#ff9ad8', 4.5);
+        break;
+      }
       case 'clue': {
         this.clueCount[c.zone]++;
         this.notes.push(c.item + ': ' + c.text);
@@ -4140,6 +4435,14 @@ const GameEngine = {
     this.subtitle = { text: 'M. CORASSA: "' + data[0] + '"', t: -1.2, dur: 8 };
     setTimeout(() => AudioManager.speak(data[1]), 1200);
     this.notify(data[0] + ' - STORED IN YOUR POCKET COMPUTER.', '#7cfc9a', 6);
+  },
+  onSoundmonSolved() {
+    const r = WorldManager.room(18);
+    if (r.solved) return;
+    r.solved = true;
+    AudioManager.puzzleDone();
+    setTimeout(() => this.gainKey(3), 1400);
+    if (this.room === r) this.checkRoomComplete();
   },
   onChessSolved() {
     this.room.solved = true;
@@ -4195,8 +4498,7 @@ const GameEngine = {
       case 'C1': return door('D1', 'ONE', s => normPass(s) === 'JOSHUA', 'C1', 1, 'SOLVE THE CHESS LOCK IN ROOM 6 FIRST.');
       case 'C2': return proto('C2');
       case 'R12': return proto('C2 - ROOM 12');
-      case 'C3': return door('D3', 'THREE', s => normPass(s) === 'CAPUTDRACONIS', 'C3', 3, 'DECRYPT IT AT THE ROOM 18 CONSOLE FIRST.');
-      case 'R18': return decrypt(18, 3, 'CAPUTDRACONIS', 'THREE', 3, 6);
+      case 'C3': return door('D3', 'THREE', s => normPass(s) === 'CAPUTDRACONIS', 'C3', 3, 'WIN THE SOUNDMON GAME IN ROOM 18 FIRST.');
       case 'C4': return door('D4', 'FOUR', s => normPass(s) === 'SWORDFISH', 'C4', 4, 'DECRYPT IT AT THE ROOM 24 CONSOLE FIRST.');
       case 'R24': return decrypt(24, 4, 'SWORDFISH', 'FOUR', 4, 5);
       case 'FINAL': return {
@@ -4298,7 +4600,7 @@ const GameEngine = {
       if (this.endT > 1.5 && (Input.wasPressed('Enter') || this.clicked)) this.state = 'TITLE_SCREEN';
       this.clicked = false; return;
     }
-    const views = { TERMINAL_VIEW: SecuritySystem, COMPUTER_VIEW: ComputerTerminal, CHESS_VIEW: ChessSystem, POCKET_VIEW: PocketComputer, PROTOCOL_VIEW: ProtocolScreen };
+    const views = { TERMINAL_VIEW: SecuritySystem, COMPUTER_VIEW: ComputerTerminal, CHESS_VIEW: ChessSystem, SOUNDMON_VIEW: SoundMon, POCKET_VIEW: PocketComputer, PROTOCOL_VIEW: ProtocolScreen };
     if (views[st]) {
       this.tickTime(dt); if (this.state !== st) return;
       this.tickMessages(dt);
@@ -4378,6 +4680,7 @@ const GameEngine = {
       case 'TITLE_SCREEN': case 'GAME_OVER': case 'VICTORY': if (button === 0) this.clicked = true; break;
       case 'COMPUTER_VIEW': ComputerTerminal.onMouse(pt); break;
       case 'CHESS_VIEW': ChessSystem.onMouse(pt); break;
+      case 'SOUNDMON_VIEW': SoundMon.onMouse(pt); break;
       case 'PROTOCOL_VIEW': ProtocolScreen.onMouse(pt); break;
       case 'TERMINAL_VIEW': SecuritySystem.onMouse(pt); break;
       case 'POCKET_VIEW': PocketComputer.onMouse(pt); break;
@@ -4389,12 +4692,13 @@ const GameEngine = {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     R(0, 0, W, H, '#000');
-    HiRes.show(this.state === 'CHESS_VIEW');
+    HiRes.show(this.state === 'CHESS_VIEW' || this.state === 'SOUNDMON_VIEW');
     switch (this.state) {
       case 'TITLE_SCREEN': this.drawTitle(); return;
       case 'TERMINAL_VIEW': SecuritySystem.draw(); return;
       case 'COMPUTER_VIEW': ComputerTerminal.draw(); this.drawOverlays(true); return;
       case 'CHESS_VIEW': ChessSystem.drawHi(); return;
+      case 'SOUNDMON_VIEW': SoundMon.drawHi(); return;
       case 'PROTOCOL_VIEW': ProtocolScreen.draw(); this.drawOverlays(true); return;
       case 'POCKET_VIEW': PocketComputer.drawFull(); return;
       case 'GAME_OVER': this.drawGameOver(); return;
@@ -4457,7 +4761,7 @@ const GameEngine = {
         label = g === lp.box ? (lp.solved ? 'FUSE BOX: POWER ON' : lp.hasFuse ? 'UP: PLUG IN THE FUSE' : 'FUSE BOX: FUSE MISSING') : (lp.solved ? 'LIFT LEVER: REPAIRED' : 'UP: PULL THE REMOTE LIFT LEVER');
         lx = g.x + 8; ly = g.floorY - 56; }
       else if (swn && !p.onLift) { label = swn.on ? 'UP: PULL THE DETECTOR SWITCH' : 'DETECTOR SWITCH: OFF'; lx = swn.x + 8; ly = swn.floorY - 58; }
-      else if (sp && !p.onLift) { label = sp.kind === 'chess' ? 'UP: PLAY THE CHESS LOCK' : sp.kind === 'protoscreen' ? 'UP: USE THE PROTOCOL COMPUTER' : sp.kind === 'reactor' ? (sp.searched ? null : 'HOLD UP: OVERLOAD REACTOR') : 'UP: USE CONSOLE'; lx = sp.x + (sp.w || 16) / 2; ly = sp.floorY - (sp.kind === 'reactor' ? 72 : 50); }
+      else if (sp && !p.onLift) { label = sp.kind === 'chess' ? 'UP: PLAY THE CHESS LOCK' : sp.kind === 'soundmon' ? 'UP: PLAY THE SOUNDMON' : sp.kind === 'protoscreen' ? 'UP: USE THE PROTOCOL COMPUTER' : sp.kind === 'reactor' ? (sp.searched ? null : 'HOLD UP: OVERLOAD REACTOR') : 'UP: USE CONSOLE'; lx = sp.x + (sp.w || 16) / 2; ly = sp.floorY - (sp.kind === 'reactor' ? 72 : 50); }
       else if (stp) { label = 'UP/DOWN: STAIRS ' + stp.name + ' TO ROOM ' + stp.to; lx = stp.x + 16; ly = stp.floorY - 50; }
       else if (f && !p.onLift) { label = 'HOLD UP: SEARCH ' + FURN_NAME[f.type]; lx = f.x + f.w / 2; ly = f.floorY - f.h - 12; }
       else if (p.onLift && PlayerController.cab() && !PlayerController.cab().moving) label = 'UP / DOWN: RIDE LIFT' + (Lift.list.length > 1 ? ' ' + PlayerController.cab().label : '');
@@ -4536,6 +4840,20 @@ const GameEngine = {
       for (let k = 0; k < 4; k++) R(x + 8, y - 32 + k * 3, 4 + ((Math.floor(t * 4) + k * 3) % 12), 1, GREEN);
       R(x + 2, y - 19, 28, 3, '#d8d0b4'); R(x + 14, y - 16, 4, 1, '#a89e84');
       drawText(solved ? 'SOLVED' : 'C2', x + 16, y - 48, solved ? '#5cff7a' : '#9fd0ff', 1, 'center');
+    } else if (s.kind === 'soundmon') {
+      const solved = this.room.solved, ready = SoundMon.ready(), n = this.smonParts.length;
+      for (const lx of [150, 330]) { const gl = ctx.createRadialGradient(lx, 20, 2, lx, 20, 100); gl.addColorStop(0, 'rgba(255,90,180,' + (0.12 + 0.03 * Math.sin(t * 3 + lx)) + ')'); gl.addColorStop(1, 'rgba(255,90,180,0)'); ctx.fillStyle = gl; ctx.fillRect(lx - 100, 0, 200, 200); }
+      const lit = solved ? Math.floor(t * 3) % 4 : ready ? (Math.floor(t * 1.5) % 3 === 0 ? Math.floor(t * 6) % 4 : -1) : -1;
+      ctx.save();
+      drawSoundmonDevice(ctx, 240, 104, 60, 24, { t, lit, has: id => SoundMon.has(id), power: ready, speaker: SoundMon.has('SPK'), logo: '' });
+      ctx.restore();
+      R(236, 178, 2, 48, '#4a3a78'); R(242, 178, 2, 48, '#4a3a78');
+      const st = solved ? 'SOLVED' : ready ? 'READY TO PLAY' : 'PARTS ' + n + '/' + SMON_PARTS.length;
+      R(196, 170, 88, 12, '#100a1e'); outline(196, 170, 88, 12, solved ? '#5cff7a' : '#ff5ab4');
+      drawText(st, 240, 173, solved ? '#5cff7a' : ready ? '#ffd34a' : '#ff9ad8', 1, 'center');
+      const x = s.x, y = s.floorY;
+      R(x - 10, y - 4, 36, 4, '#2a2040'); R(x - 6, y - 14, 28, 10, '#4a3a78'); R(x - 6, y - 14, 28, 1, '#8a7ac0');
+      SMON_PADS.forEach((P, i) => R(x - 3 + i * 6, y - 11, 4, 4, SoundMon.has(P.id) ? (lit === i ? P.lit : P.base) : '#1a1824'));
     } else if (s.kind === 'console') {
       const x = s.x, y = s.floorY;
       R(x - 2, y - 14, 20, 3, '#6a4a2a'); R(x, y - 11, 2, 11, '#4a3220'); R(x + 14, y - 11, 2, 11, '#4a3220');
@@ -4549,7 +4867,7 @@ const GameEngine = {
     const G = this, d = G.doors, k = G.keys;
     if (!d.D1) return k[1] ? 'ENTER SECONDARY PASSWORD ONE AT TERMINAL C1 (P1)' : 'ZONE 1: FIND THE CHESS PIECES (' + G.chessFound.length + '/20), SOLVE ROOM 6';
     if (!d.D2) return 'ZONE 2: FIND THE 6 PROTOCOL NUMBERS (' + G.z2nums.length + '/6), SOLVE ROOM 12';
-    if (!d.D3) return k[3] ? 'ENTER SECONDARY PASSWORD THREE AT TERMINAL C3' : 'ZONE 3: FIND THE FRAGMENTS (' + G.clueCount[3] + '/6), ROOM 18';
+    if (!d.D3) return k[3] ? 'ENTER SECONDARY PASSWORD THREE AT TERMINAL C3' : 'ZONE 3: FIND THE SOUNDMON PARTS (' + G.smonParts.length + '/' + SMON_PARTS.length + '), PLAY IT IN ROOM 18';
     if (!d.D4) return k[4] ? 'ENTER SECONDARY PASSWORD FOUR AT TERMINAL C4' : 'ZONE 4: FIND THE FRAGMENTS (' + G.clueCount[4] + '/5), ROOM 24';
     if (!k.master) return 'COMPLETE ALL 30 ROOMS FOR THE MASTER PASSWORD (' + WorldManager.completedCount() + '/30)';
     if (!G.finalOpen) return 'ENTER THE MASTER PASSWORD AT FINAL ROOM 31 (P4)';
