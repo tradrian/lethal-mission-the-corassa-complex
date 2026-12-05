@@ -659,14 +659,17 @@ const FURN_DEF = {
   LOCKER: { w: 16, h: 30, t: 1.5 }, VENDING: { w: 16, h: 30, t: 1.8 }, COPIER: { w: 32, h: 18, t: 1.2 }, SOFA: { w: 32, h: 14, t: 1.0 },
   FRIDGE: { w: 16, h: 28, t: 1.4 }, SAFE: { w: 16, h: 16, t: 2.0 }, FUSEBOX: { w: 16, h: 22, t: 1.2 },
   MAINFRAME: { w: 32, h: 30, t: 2.6 }, TAPEDRIVE: { w: 16, h: 30, t: 1.8 }, MAINFRAME2: { w: 32, h: 30, t: 2.6 },
-  CRATE: { w: 16, h: 14, t: 0.9 }, PLANT: { w: 16, h: 22, t: 0.8 }, WATERCOOLER: { w: 16, h: 26, t: 1.0 }, LABTABLE: { w: 32, h: 22, t: 1.7 }, ARCADE: { w: 16, h: 30, t: 1.6 }
+  CRATE: { w: 16, h: 14, t: 0.9 }, PLANT: { w: 16, h: 22, t: 0.8 }, WATERCOOLER: { w: 16, h: 26, t: 1.0 }, LABTABLE: { w: 32, h: 22, t: 1.7 }, ARCADE: { w: 16, h: 30, t: 1.6 },
+  SERVERRACK: { w: 16, h: 30, t: 1.6 }, PIANO: { w: 32, h: 20, t: 1.8 }, JUKEBOX: { w: 16, h: 30, t: 1.5 }, AMP: { w: 16, h: 22, t: 1.2 }, DRUMS: { w: 32, h: 22, t: 1.6 }, RECORDCASE: { w: 16, h: 16, t: 1.3 }
 };
-const FURN_TYPES = Object.keys(FURN_DEF).filter(k => k !== 'FUSEBOX');
+const ZONE_ONLY_FURN = ['SERVERRACK', 'PIANO', 'JUKEBOX', 'AMP', 'DRUMS', 'RECORDCASE'];
+const FURN_TYPES = Object.keys(FURN_DEF).filter(k => k !== 'FUSEBOX' && !ZONE_ONLY_FURN.includes(k));
 const FURN_NAME = {
   TERMINAL: 'COMPUTER TERMINAL', CABINET: 'FILING CABINET', DESK: 'DESK', BOOKSHELF: 'BOOKSHELF', LOCKER: 'SECURITY LOCKER',
   VENDING: 'VENDING MACHINE', COPIER: 'COPIER', SOFA: 'SOFA', FRIDGE: 'FRIDGE', SAFE: 'WALL SAFE', FUSEBOX: 'FUSE BOX',
   MAINFRAME: 'TAPE MAINFRAME', TAPEDRIVE: 'PUNCHED TAPE UNIT', MAINFRAME2: 'TAPE MAINFRAME',
-  CRATE: 'SUPPLY CRATE', PLANT: 'POTTED PLANT', WATERCOOLER: 'WATER COOLER', LABTABLE: 'LAB TABLE', ARCADE: 'ARCADE CABINET'
+  CRATE: 'SUPPLY CRATE', PLANT: 'POTTED PLANT', WATERCOOLER: 'WATER COOLER', LABTABLE: 'LAB TABLE', ARCADE: 'ARCADE CABINET',
+  SERVERRACK: 'SERVER RACK', PIANO: 'UPRIGHT PIANO', JUKEBOX: 'JUKEBOX', AMP: 'GUITAR AMP', DRUMS: 'DRUM KIT', RECORDCASE: 'RECORD CRATE'
 };
 const HINTS = [
   "MEMO: 'SENTRY ROBOTS CANNOT REACH YOU WHILE YOU HANG BELOW A LEDGE.'",
@@ -1093,7 +1096,7 @@ const WorldManager = {
       const missing = [0, 1, 2, 3].filter(l => !furniture.some(f => f.floorY === LEVEL_ROWS[l] * TS));
       const li = (missing.length && a < 700) ? pick(missing) : irnd(0, 3), r = LEVEL_ROWS[li];
       const forced = forcedType && !furniture.some(f => f.forced);
-      const type = forced ? forcedType : pick(FURN_TYPES), def = FURN_DEF[type], wc = def.w / TS;
+      const type = forced ? forcedType : pick(ZONE_FURN[zone] || FURN_TYPES), def = FURN_DEF[type], wc = def.w / TS;
       const c = irnd(1, COLS - 1 - wc);
       let ok = true;
       for (let k = 0; k < wc; k++) {
@@ -1146,7 +1149,7 @@ const WorldManager = {
     return {
       n, zone, isFinal, isStart: n === 1, isLab: false, hasL, hasR, exits, tiles: T, pits, traps, furniture, robots, terminal, layout: LAY,
       detector: null, stairs: st, special: spec, solved: false, liftY: isFinal ? 240 : STOPS[irnd(1, 3)],
-      pal: isFinal ? PALETTES[5] : (zone === 1 ? ZONE1_PAL : PALETTES[(zone - 1 + (n % 2)) % 5]),
+      pal: isFinal ? PALETTES[5] : (zone === 1 ? ZONE1_PAL : zone === 2 ? ZONE2_PAL : zone === 3 ? ZONE3_PAL : PALETTES[(zone - 1 + (n % 2)) % 5]),
       name: isFinal ? 'FINAL ROOM 31' : 'ROOM ' + n, seed: irnd(1, 1e9), visited: false, bg: null
     };
   },
@@ -1338,6 +1341,286 @@ function drawZone1Decor(g, room, Rn) {
   }
 }
 
+/* ------------------------------ ZONES 2 & 3: THEMED AMBIENCE (shared by every room of the zone) ------------------------------ */
+const ZONE2_PAL = { bg: '#121a24', panel: '#1a2532', panelL: '#2c3e52', seam: '#0a1018', accentD: '#0e2a3a', pipe: '#2a3a4c', pipeL: '#4a6a88', tile: '#5e6b7a', tileL: '#a4b4c6', tileD: '#2a3440', wall: '#18212c', wallL: '#3a4c60', screen: '#04200c', screenL: '#5cff7a', stencil: '#3a6a8a' };
+const ZONE3_PAL = { bg: '#2a0e18', panel: '#3a1422', panelL: '#5a2034', seam: '#1a060e', accentD: '#4a1020', pipe: '#6a4a1a', pipeL: '#c8a040', tile: '#5a3a24', tileL: '#a8784a', tileD: '#2a1a0e', wall: '#2a1410', wallL: '#6a4020', screen: '#2a1a04', screenL: '#ffd070', stencil: '#c8a040' };
+const ZONE2_THEME = { 7: 'MAINFRAME HALL', 8: 'SERVER FARM', 9: 'TAPE LIBRARY', 10: 'TERMINAL POOL', 11: 'CONTROL CENTER', 12: 'PROTOCOL ROOM' };
+const ZONE3_THEME = { 13: 'CONSERVATORY', 14: 'JAZZ CLUB', 15: 'ROCK HALL', 16: 'RECORDING STUDIO', 17: 'HALL OF FAME' };
+// searchable furniture that fits each zone (zones 1, 4 and 5 keep the generic mix)
+const ZONE_FURN = {
+  2: ['TERMINAL', 'TERMINAL', 'MAINFRAME', 'MAINFRAME2', 'TAPEDRIVE', 'TAPEDRIVE', 'SERVERRACK', 'SERVERRACK', 'CABINET', 'DESK', 'COPIER', 'LOCKER', 'SAFE', 'CRATE', 'WATERCOOLER'],
+  3: ['PIANO', 'PIANO', 'JUKEBOX', 'JUKEBOX', 'AMP', 'AMP', 'DRUMS', 'RECORDCASE', 'RECORDCASE', 'BOOKSHELF', 'CABINET', 'SOFA', 'LOCKER', 'SAFE', 'PLANT']
+};
+const zoneTubeBlock = room => {
+  const xs = room.cabins ? room.cabins.map(c => c.x) : (room.noShaft ? [] : [SHAFT_X]);
+  return (x0, x1) => xs.some(tx => x1 > tx - 6 && x0 < tx + SHAFT_W + 6);
+};
+const signBoard = (g, label, bg, fg) => { const w = textWidth(label) + 16; R(366 - w / 2, 1, w, 11, bg, g); drawText(label, 366, 3, fg, 1, 'center', g); };
+
+/* ----- zone 2: the professor's computer lab (mainframes, racks, tape drives, CRTs, cables, blinking lights) ----- */
+function drawZone2Decor(g, room, Rn) {
+  const theme = ZONE2_THEME[room.n] || 'MAINFRAME HALL', D = room.decor = { theme: 'lab', leds: [], reels: [], crts: [], spins: [] };
+  const ri = (a, b) => Math.floor(a + Rn() * (b - a + 1));
+  const blocked = zoneTubeBlock(room);
+  const text = (s, x, y, c, al) => drawText(s, x, y, c, 1, al || 'left', g);
+  const LEDC = ['#ff4040', '#40ff70', '#ffd040', '#40c0ff'];
+  // dark slate wall with perforated acoustic panels, cable trays and a raised-floor skirting
+  R(0, 0, W, ROOM_H, '#141d28', g);
+  for (const [y0, y1] of Z1_BANDS) {
+    for (let x = 16; x < W - 16; x += 40) {
+      R(x + 1, y0 + 8, 38, y1 - y0 - 18, '#1a2532', g); R(x + 1, y0 + 8, 38, 1, '#2a3a4c', g); R(x + 39, y0 + 8, 1, y1 - y0 - 18, '#0c121a', g);
+      for (let py = y0 + 11; py < y1 - 12; py += 4) for (let px = x + 4; px < x + 37; px += 4) R(px, py, 1, 1, '#111821', g);
+    }
+    R(16, y0 + 2, W - 32, 4, '#3a4656', g); R(16, y0 + 2, W - 32, 1, '#6a7a8c', g);                     // cable tray
+    for (let x = 20; x < W - 20; x += 12) R(x, y0 + 3, 2, 2, '#232c38', g);
+    const cab = ['#c02828', '#2860c0', '#e0c020', '#20a050', '#d0d0d0'];
+    for (let k = 0; k < 5; k++) {                                                                         // drooping cable bundles
+      let x = ri(24, W - 90); const len = ri(40, 90), sag = ri(4, 12), col = cab[ri(0, cab.length - 1)];
+      for (let d = 0; d <= len; d += 1) R(x + d, Math.round(y0 + 6 + Math.sin(Math.PI * d / len) * sag), 1, 1, col, g);
+    }
+    R(16, y1 - 10, W - 32, 10, '#26303c', g); R(16, y1 - 10, W - 32, 1, '#4a5868', g);                   // floor-grille skirting
+    for (let x = 18; x < W - 18; x += 6) R(x, y1 - 7, 3, 5, '#141a22', g);
+  }
+  // free-standing lab equipment, the mix depends on the room
+  const W8 = {
+    'MAINFRAME HALL': { mainframe: 5, rack: 2, panel: 2, crt: 1, printer: 1 }, 'SERVER FARM': { rack: 6, panel: 1, crt: 1, mainframe: 1 },
+    'TAPE LIBRARY': { tapes: 5, mainframe: 2, rack: 1, printer: 1 }, 'TERMINAL POOL': { crt: 5, printer: 2, rack: 1, panel: 1 },
+    'CONTROL CENTER': { panel: 4, crt: 3, rack: 2 }
+  }[theme];
+  const kinds = W8 ? Object.keys(W8) : [], total = kinds.reduce((s, k) => s + W8[k], 0);
+  const choose = () => { let v = Rn() * total; for (const k of kinds) { v -= W8[k]; if (v < 0) return k; } return kinds[0]; };
+  const WID = { mainframe: 44, rack: 24, panel: 44, crt: 40, printer: 36, tapes: 30 };
+  const put = (kind, x, y0, y1) => {
+    const fl = y1 - 10, top = y0 + 12;
+    if (kind === 'rack') {
+      R(x, top, 24, fl - top, '#0e1218', g); outline(x, top, 24, fl - top, '#3a4656', g); R(x + 1, top + 1, 22, 2, '#4a5868', g);
+      for (let y = top + 4; y < fl - 4; y += 5) {
+        R(x + 2, y, 20, 4, '#232a34', g); R(x + 2, y, 20, 1, '#343e4a', g);
+        for (let k = 0; k < 3; k++) D.leds.push({ x: x + 4 + k * 3, y: y + 1, c: LEDC[ri(0, 3)], p: Rn() * 9, s: 2 + Rn() * 6 });
+        R(x + 15, y + 1, 6, 2, '#11161c', g);
+      }
+    } else if (kind === 'mainframe') {
+      R(x, top, 44, fl - top, '#cfc8b2', g); R(x, top, 44, 1, '#efe8d4', g); R(x + 43, top, 1, fl - top, '#8e8878', g); R(x + 21, top, 1, fl - top, '#a8a290', g);
+      R(x + 2, top + 2, 40, 4, '#2a2a2a', g);
+      for (let k = 0; k < 12; k++) D.leds.push({ x: x + 3 + k * 3, y: top + 3, c: LEDC[k % 4], p: Rn() * 9, s: 3 + Rn() * 5 });
+      if (fl - top > 22) {
+        R(x + 3, top + 8, 16, 15, '#1a1e24', g); R(x + 24, top + 8, 16, 15, '#1a1e24', g);
+        D.reels.push({ x: x + 11, y: top + 15, r: 6, d: 1 }, { x: x + 32, y: top + 15, r: 6, d: -1 });
+      }
+      for (let k = 0; k < 8; k++) R(x + 4 + k * 5, fl - 6, 3, 4, '#8e8878', g);
+    } else if (kind === 'panel') {
+      const py = top + 2, ph = Math.min(26, fl - top - 6);
+      R(x, py, 44, ph, '#2a3440', g); outline(x, py, 44, ph, '#5a6a7c', g);
+      for (let r = 0; r < Math.floor((ph - 8) / 5); r++) for (let k = 0; k < 9; k++) D.leds.push({ x: x + 4 + k * 4, y: py + 3 + r * 5, c: LEDC[(r + k) % 4], p: Rn() * 9, s: 1 + Rn() * 4 });
+      for (let k = 0; k < 9; k++) { R(x + 4 + k * 4, py + ph - 5, 2, 3, '#c8ccd0', g); R(x + 4 + k * 4, py + ph - 5 + (Rn() < 0.5 ? 0 : 2), 2, 1, '#ffffff', g); }
+      R(x + 20, py + ph, 4, fl - py - ph, '#3a4656', g);
+    } else if (kind === 'crt') {
+      R(x, fl - 14, 40, 3, '#5a6878', g); R(x, fl - 14, 40, 1, '#9aa8b8', g); R(x + 2, fl - 11, 3, 11, '#3a4450', g); R(x + 35, fl - 11, 3, 11, '#3a4450', g);
+      R(x + 8, fl - 34, 24, 20, '#cfc6a8', g); R(x + 8, fl - 34, 24, 1, '#ebe4c8', g); R(x + 10, fl - 32, 20, 14, '#04140a', g);
+      R(x + 10, fl - 16, 20, 2, '#a8a088', g); R(x + 6, fl - 17, 28, 3, '#3a3a3a', g);
+      for (let k = 0; k < 6; k++) R(x + 8 + k * 4, fl - 16, 3, 1, '#7a7a7a', g);
+      D.crts.push({ x: x + 11, y: fl - 31, w: 18, h: 12, p: Rn() * 20 });
+    } else if (kind === 'printer') {
+      R(x + 4, fl - 20, 28, 20, '#b8b2a0', g); R(x + 4, fl - 20, 28, 1, '#e0dac8', g); R(x + 8, fl - 24, 20, 4, '#3a3a3a', g);
+      for (let k = 0; k < 4; k++) { R(x + 9, fl - 40 + k * 4, 18, 4, k % 2 ? '#e8f0e0' : '#f8fff0', g); R(x + 9, fl - 40 + k * 4, 1, 4, '#a8b8a0', g); for (let l = 0; l < 3; l++) R(x + 12 + l * 4, fl - 39 + k * 4, 3, 1, '#7a8a7a', g); }
+      R(x + 34, fl - 6, 2, 6, '#e8f0e0', g); for (let k = 0; k < 3; k++) R(x + 30 - k * 2, fl - 2 - k * 2, 8, 2, '#e8f0e0', g);
+      D.spins.push({ x: x + 26, y: fl - 18, kind: 'print' });
+    } else if (kind === 'tapes') {
+      R(x, top, 30, fl - top, '#2a3440', g); outline(x, top, 30, fl - top, '#5a6a7c', g);
+      for (let y = top + 3; y < fl - 10; y += 10) { R(x + 2, y + 8, 26, 1, '#5a6a7c', g); for (let k = 0; k < 4; k++) { R(x + 3 + k * 7, y + 1, 6, 7, ['#c8ccd0', '#3a6aa8', '#c8a040', '#a83a3a'][ri(0, 3)], g); R(x + 5 + k * 7, y + 3, 2, 2, '#1a1e24', g); } }
+    }
+  };
+  if (room.n === 12) {                      // the protocol room: racks flanking the giant screen
+    for (const x0 of [20, 52, 404, 436]) put('rack', x0, 0, 240);
+  } else if (W8) for (const [y0, y1] of Z1_BANDS) {
+    let x = y0 === 0 ? 112 : y0 === 192 ? 46 : 22;
+    const xEnd = y0 === 192 ? W - 48 : W - 20;        // keep the EXIT signs clear
+    while (x < W - 40) {
+      const kind = choose(), w = WID[kind];
+      if (x + w > xEnd) break;
+      if (blocked(x, x + w)) { x += 12; continue; }
+      if (Rn() < 0.18) { x += 14; continue; }
+      put(kind, x, y0, y1); x += w + ri(6, 14);
+    }
+  }
+  R(0, 0, W, ROOM_H, 'rgba(6,10,18,0.32)', g);       // push the backdrop back so searchable furniture stands out
+  if (room.n !== 12) signBoard(g, 'COMPUTER LAB - ' + theme, '#0a1420', '#5cff7a');
+  else signBoard(g, 'COMPUTER LAB', '#0a1420', '#5cff7a');
+}
+
+/* ----- zone 3: the music halls (instruments, posters with stylized silhouettes of past music eras, busts, records) ----- */
+function drawZone3Decor(g, room, Rn) {
+  const theme = ZONE3_THEME[room.n] || 'HALL OF FAME', D = room.decor = { theme: 'music', discs: [], meters: [], cones: [], notes: [], spots: [] };
+  const ri = (a, b) => Math.floor(a + Rn() * (b - a + 1));
+  const blocked = zoneTubeBlock(room);
+  const text = (s, x, y, c, al) => drawText(s, x, y, c, 1, al || 'left', g);
+  const fillPoly = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py)); g.closePath(); g.fill(); };
+  const disc = (cx, cy, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
+  // velvet curtain wall, gold picture rail and dark wood wainscot
+  R(0, 0, W, ROOM_H, '#3a1020', g);
+  for (let x = 16; x < W - 16; x += 10) { R(x, 0, 4, ROOM_H, '#4a1628', g); R(x + 4, 0, 2, ROOM_H, '#2c0a16', g); R(x + 1, 0, 1, ROOM_H, '#5a2034', g); }
+  for (const [y0, y1] of Z1_BANDS) {
+    R(16, y0 + 3, W - 32, 2, '#e0b850', g); R(16, y0 + 5, W - 32, 1, '#7a5a18', g);
+    R(16, y1 - 12, W - 32, 12, '#3a2010', g); R(16, y1 - 12, W - 32, 1, '#c8a040', g); R(16, y1 - 2, W - 32, 2, '#1a0e06', g);
+    for (let x = 22; x < W - 26; x += 28) { outline(x, y1 - 10, 24, 7, '#5a3418', g); R(x + 1, y1 - 9, 22, 1, '#24140a', g); }
+  }
+  // stylized silhouettes for posters: generic figures that evoke an era, never a real person
+  const figure = (kind, x, y, col) => {                 // x = centre, y = bottom of the frame
+    const head = (hx, hy, r) => disc(hx, hy, r, col);
+    if (kind === 'COMPOSER') {                          // powdered wig with a ribbon tail, baton raised
+      head(x, y - 22, 4); R(x - 5, y - 24, 2, 6, col, g); R(x + 3, y - 24, 2, 6, col, g); R(x + 4, y - 20, 3, 2, col, g);
+      fillPoly([[x - 6, y - 16], [x + 6, y - 16], [x + 8, y], [x - 8, y]], col); R(x + 6, y - 16, 2, 2, col, g);
+      g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 7, y - 15); g.lineTo(x + 11, y - 26); g.stroke();
+    } else if (kind === 'ROCK') {                       // big hair, guitar slung low, wide stance
+      head(x, y - 24, 4); disc(x - 3, y - 25, 3, col); disc(x + 3, y - 25, 3, col);
+      R(x - 3, y - 20, 6, 10, col, g); R(x - 5, y - 10, 2, 10, col, g); R(x + 3, y - 10, 2, 10, col, g); R(x - 7, y - 1, 4, 1, col, g); R(x + 3, y - 1, 4, 1, col, g);
+      fillPoly([[x - 8, y - 14], [x - 2, y - 17], [x, y - 11], [x - 6, y - 9]], col); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 1, y - 15); g.lineTo(x + 10, y - 23); g.stroke();
+    } else if (kind === 'JAZZ') {                       // saxophone player leaning back, pork-pie hat
+      head(x - 1, y - 22, 4); R(x - 6, y - 26, 10, 2, col, g); R(x - 4, y - 29, 6, 3, col, g);
+      fillPoly([[x - 5, y - 18], [x + 3, y - 18], [x + 5, y], [x - 7, y]], col);
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 2, y - 20); g.quadraticCurveTo(x + 10, y - 12, x + 7, y - 6); g.stroke(); disc(x + 8, y - 7, 3, col);
+    } else if (kind === 'CROONER') {                    // fedora singer at a vintage stand mic
+      head(x - 2, y - 22, 4); R(x - 8, y - 26, 12, 2, col, g); R(x - 5, y - 29, 6, 3, col, g);
+      fillPoly([[x - 7, y - 18], [x + 3, y - 18], [x + 4, y], [x - 8, y]], col);
+      R(x + 8, y - 20, 1, 20, col, g); R(x + 6, y - 24, 5, 5, col, g); R(x + 5, y - 1, 7, 1, col, g);
+    } else if (kind === 'OPERA') {                      // diva with a horned helmet and a long gown
+      head(x, y - 23, 4); R(x - 6, y - 29, 2, 5, col, g); R(x + 4, y - 29, 2, 5, col, g);
+      fillPoly([[x - 4, y - 19], [x + 4, y - 19], [x + 10, y], [x - 10, y]], col); R(x + 4, y - 17, 6, 2, col, g);
+    } else {                                            // DISCO: dancer pointing up under a mirror ball
+      disc(x, y - 30, 3, col); head(x, y - 20, 3); R(x - 2, y - 17, 4, 9, col, g); R(x - 4, y - 8, 2, 8, col, g); R(x + 2, y - 8, 2, 8, col, g);
+      g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 2, y - 16); g.lineTo(x + 8, y - 25); g.moveTo(x - 2, y - 15); g.lineTo(x - 6, y - 10); g.stroke();
+    }
+  };
+  const POSTER = { COMPOSER: ['#f0e4c0', '#3a2a1a', 'CLASSIC'], ROCK: ['#e83a3a', '#1a0a0a', 'ROCK'], JAZZ: ['#2a4a8a', '#f0d070', 'JAZZ'], CROONER: ['#c8a040', '#1a1408', 'SWING'], OPERA: ['#5a1a4a', '#f0c0e0', 'OPERA'], DISCO: ['#e040c0', '#1a0a1a', 'DISCO'] };
+  const poster = (kind, x, y0, y1) => {
+    const top = y0 + 9, h = Math.min(32, y1 - y0 - 24), [bg, fg, cap] = POSTER[kind];
+    R(x - 2, top - 2, 30, h + 4, '#c8a040', g); R(x - 1, top - 1, 28, h + 2, '#6a4a18', g); R(x, top, 26, h, bg, g);
+    figure(kind, x + 13, top + h - 2, fg);
+    if (kind === 'DISCO') D.discs.push({ x: x + 13, y: top + h - 32, r: 3, glint: true });
+    const pw = textWidth(cap) + 4; R(x + 13 - pw / 2, top + h + 3, pw, 9, '#1a0e06', g); text(cap, x + 13, top + h + 4, '#e0b850', 'center');
+  };
+  const bust = (x, y0, y1) => {                         // marble bust of an anonymous maestro on a pedestal
+    const fl = y1 - 10;
+    R(x + 2, fl - 18, 14, 18, '#d8d4cc', g); R(x + 2, fl - 18, 14, 1, '#ffffff', g); R(x + 14, fl - 18, 2, 18, '#a8a49c', g); R(x, fl - 20, 18, 3, '#e8e4dc', g); R(x, fl - 2, 18, 2, '#a8a49c', g);
+    fillPoly([[x + 2, fl - 20], [x + 16, fl - 20], [x + 13, fl - 27], [x + 5, fl - 27]], '#ece8e0');
+    disc(x + 9, fl - 32, 5, '#f4f0e8'); R(x + 8, fl - 31, 4, 1, '#c8c4bc', g); R(x + 12, fl - 33, 1, 2, '#c8c4bc', g);
+    const hair = Rn() < 0.5;
+    if (hair) { disc(x + 5, fl - 35, 3, '#e8e4dc'); disc(x + 13, fl - 35, 3, '#e8e4dc'); disc(x + 9, fl - 37, 3, '#e8e4dc'); }
+    else { R(x + 3, fl - 34, 2, 6, '#e8e4dc', g); R(x + 13, fl - 34, 2, 6, '#e8e4dc', g); R(x + 4, fl - 37, 10, 2, '#e8e4dc', g); }
+  };
+  const guitar = (x, y0) => {                           // electric guitar hanging on a wall hook
+    const cy = y0 + 30, col = ['#c82020', '#2050c0', '#f0f0f0', '#1a1a1a', '#e0a020'][ri(0, 4)];
+    R(x + 6, y0 + 7, 3, 2, '#c8a040', g); R(x + 6, y0 + 9, 3, 4, '#3a2a1a', g); R(x + 7, y0 + 12, 2, 12, '#6a4a28', g);
+    for (let k = 0; k < 3; k++) R(x + 5, y0 + 10 + k * 1, 1, 1, '#c8c8c8', g), R(x + 9, y0 + 10 + k * 1, 1, 1, '#c8c8c8', g);
+    disc(x + 7, cy, 6, col); disc(x + 9, cy + 6, 7, col); R(x + 5, cy + 2, 7, 2, '#ffffff', g); R(x + 6, cy + 6, 5, 1, '#1a1a1a', g); R(x + 7, cy - 3, 3, 2, '#1a1a1a', g);
+  };
+  const violin = (x, y0) => {
+    const cy = y0 + 28;
+    R(x + 6, y0 + 8, 3, 4, '#3a1a0a', g); R(x + 7, y0 + 12, 1, 10, '#1a0e06', g);
+    disc(x + 7, cy, 5, '#a8521e'); disc(x + 7, cy + 8, 6, '#a8521e'); R(x + 5, cy + 3, 5, 2, '#7a3a12', g); R(x + 4, cy + 2, 1, 3, '#1a0e06', g); R(x + 10, cy + 2, 1, 3, '#1a0e06', g);
+    R(x + 7, cy - 4, 1, 14, '#e0d0b0', g);
+    g.strokeStyle = '#c8b090'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 15, y0 + 10); g.lineTo(x + 13, y0 + 40); g.stroke();
+  };
+  const horn = (x, y0, sax) => {                        // brass on a wall shelf
+    const y = y0 + 26;
+    R(x, y + 14, 24, 2, '#5a3418', g);
+    g.strokeStyle = '#e0b040'; g.lineWidth = 2; g.beginPath();
+    if (sax) { g.moveTo(x + 6, y - 6); g.lineTo(x + 8, y + 8); g.quadraticCurveTo(x + 10, y + 13, x + 16, y + 8); g.lineTo(x + 18, y + 2); g.stroke(); fillPoly([[x + 16, y + 3], [x + 22, y - 1], [x + 21, y + 5]], '#e0b040'); R(x + 4, y - 8, 3, 2, '#1a1a1a', g); }
+    else { g.moveTo(x + 2, y + 6); g.lineTo(x + 16, y + 6); g.moveTo(x + 6, y + 6); g.quadraticCurveTo(x + 10, y + 12, x + 14, y + 6); g.stroke(); fillPoly([[x + 16, y + 6], [x + 23, y + 1], [x + 23, y + 11]], '#e0b040'); for (let k = 0; k < 3; k++) R(x + 8 + k * 2, y + 2, 1, 4, '#c89a30', g); }
+    R(x + 4, y + 7, 1, 1, '#fff8c0', g);
+  };
+  const goldRecord = (x, y0) => {
+    R(x, y0 + 9, 26, 30, '#1a1a1a', g); outline(x, y0 + 9, 26, 30, '#c8a040', g); R(x + 2, y0 + 11, 22, 26, '#2a0a14', g);
+    disc(x + 13, y0 + 22, 9, '#e0b040'); disc(x + 13, y0 + 22, 3, '#a87818'); R(x + 13, y0 + 22, 1, 1, '#1a1a1a', g);
+    D.discs.push({ x: x + 13, y: y0 + 22, r: 9 });
+    R(x + 5, y0 + 33, 16, 2, '#c8a040', g);
+  };
+  const speakers = (x, y0, y1) => {                     // stage speaker stack
+    const fl = y1 - 10, top = Math.max(y0 + 10, fl - 34);
+    R(x, top, 22, fl - top, '#1a1a1a', g); outline(x, top, 22, fl - top, '#3a3a3a', g);
+    for (let cy = top + 9; cy < fl - 6; cy += 14) { disc(x + 11, cy, 6, '#2a2a2a'); disc(x + 11, cy, 4, '#0e0e0e'); D.cones.push({ x: x + 11, y: cy, p: Rn() * 6 }); }
+    R(x + 2, top + 2, 18, 2, '#3a3a3a', g);
+  };
+  const meterRack = (x, y0, y1) => {                    // studio VU meters and a reel-to-reel
+    const top = y0 + 10;
+    R(x, top, 40, 28, '#2a2420', g); outline(x, top, 40, 28, '#6a5a48', g);
+    for (let k = 0; k < 2; k++) { R(x + 3 + k * 18, top + 3, 16, 10, '#f0e0b0', g); R(x + 3 + k * 18, top + 11, 16, 2, '#c03030', g); D.meters.push({ x: x + 11 + k * 18, y: top + 12, p: Rn() * 9 }); }
+    for (let k = 0; k < 8; k++) R(x + 4 + k * 4, top + 18, 2, 7, '#8a8070', g), R(x + 4 + k * 4, top + 20 + ri(0, 4), 2, 2, '#f0f0f0', g);
+  };
+  const mic = (x, y0, y1) => { const fl = y1 - 10; R(x + 6, fl - 30, 1, 30, '#9a9a9a', g); R(x + 2, fl - 1, 9, 1, '#5a5a5a', g); R(x + 4, fl - 36, 5, 7, '#c8c8c8', g); for (let k = 0; k < 3; k++) R(x + 4, fl - 35 + k * 2, 5, 1, '#7a7a7a', g); };
+  const noteSign = (x, y0) => {                         // neon note sign (animated glow)
+    R(x, y0 + 10, 24, 26, '#140810', g); outline(x, y0 + 10, 24, 26, '#5a2a4a', g);
+    D.notes.push({ x: x + 12, y: y0 + 14, neon: true });
+  };
+  const SETS = {
+    CONSERVATORY: { poster: ['COMPOSER', 'OPERA'], bust: 4, violin: 3, horn: 1, poster_w: 3 },
+    'JAZZ CLUB': { poster: ['JAZZ', 'CROONER'], horn: 4, neon: 2, mic: 2, poster_w: 4 },
+    'ROCK HALL': { poster: ['ROCK', 'DISCO'], guitar: 5, speakers: 3, gold: 2, poster_w: 3 },
+    'RECORDING STUDIO': { poster: ['ROCK', 'JAZZ', 'CROONER'], meter: 4, mic: 3, gold: 3, speakers: 1, poster_w: 2 },
+    'HALL OF FAME': { poster: ['COMPOSER', 'ROCK', 'JAZZ', 'CROONER', 'OPERA', 'DISCO'], bust: 2, gold: 3, guitar: 1, poster_w: 6 }
+  }[theme];
+  const kinds = Object.keys(SETS).filter(k => k !== 'poster'), wt = k => k === 'poster_w' ? SETS.poster_w : SETS[k];
+  const total = kinds.reduce((s, k) => s + wt(k), 0);
+  const choose = () => { let v = Rn() * total; for (const k of kinds) { v -= wt(k); if (v < 0) return k; } return kinds[0]; };
+  const WID = { poster_w: 30, bust: 18, violin: 18, horn: 26, neon: 26, mic: 12, guitar: 18, speakers: 22, gold: 28, meter: 40 };
+  for (const [y0, y1] of Z1_BANDS) {
+    let x = y0 === 0 ? 112 : y0 === 192 ? 46 : 24;
+    const xEnd = y0 === 192 ? W - 48 : W - 20;        // keep the EXIT signs clear
+    while (x < W - 40) {
+      const kind = choose(), w = WID[kind];
+      if (x + w > xEnd) break;
+      if (blocked(x, x + w)) { x += 12; continue; }
+      if (Rn() < 0.35) { x += 22; continue; }
+      if (kind === 'poster_w') poster(SETS.poster[ri(0, SETS.poster.length - 1)], x + 2, y0, y1);
+      else if (kind === 'bust') bust(x, y0, y1); else if (kind === 'violin') violin(x, y0); else if (kind === 'horn') horn(x, y0, Rn() < 0.5);
+      else if (kind === 'neon') noteSign(x, y0); else if (kind === 'mic') mic(x, y0, y1); else if (kind === 'guitar') guitar(x, y0);
+      else if (kind === 'speakers') speakers(x, y0, y1); else if (kind === 'gold') goldRecord(x, y0); else if (kind === 'meter') meterRack(x, y0, y1);
+      x += w + ri(8, 18);
+    }
+  }
+  for (let k = 0; k < 3; k++) D.spots.push({ x: ri(60, W - 60), p: Rn() * 6, col: ['#ffd070', '#ff70c0', '#70c0ff'][k] });
+  for (let k = 0; k < 4; k++) D.notes.push({ x: ri(40, W - 40), y: ri(40, 230), float: true, p: Rn() * 8 });
+  R(0, 0, W, ROOM_H, 'rgba(14,4,8,0.25)', g);
+  signBoard(g, 'MUSIC HALLS - ' + theme, '#1a060e', '#e0b850');
+}
+
+/* ----- animation for zones 2 and 3 (called from GameEngine.drawDecor) ----- */
+function drawZoneDecorLive(D, t) {
+  if (D.theme === 'lab') {
+    for (const l of D.leds) R(l.x, l.y, 2, 2, Math.sin(t * l.s + l.p) > 0.2 ? l.c : '#1a1e24');
+    D.reels.forEach((r, i) => drawReel(r.x, r.y, r.r, t * (2 + (i % 3)) * r.d * (Math.sin(t * 0.4 + i) > -0.3 ? 1 : 0)));
+    for (const c of D.crts) {
+      const sc = Math.floor(t * 3 + c.p);
+      for (let k = 0; k < 4; k++) { const len = 4 + ((sc + k) * 7919 % 13); R(c.x, c.y + k * 3, Math.min(len, c.w), 1, '#5cff7a'); }
+      if (Math.floor(t * 2) % 2) R(c.x + ((sc * 3) % 14), c.y + 9, 2, 2, '#5cff7a');
+      ctx.globalAlpha = 0.06; R(c.x - 1, c.y - 1, c.w + 2, c.h + 2, '#5cff7a'); ctx.globalAlpha = 1;
+    }
+    for (const s of D.spins) if (s.kind === 'print') R(s.x, s.y, 2, 2, Math.floor(t * 8) % 2 ? '#40ff70' : '#205030');
+  } else if (D.theme === 'music') {
+    for (const s of D.spots) {                            // slow stage spotlights sweeping the hall
+      const x = s.x + Math.sin(t * 0.5 + s.p) * 60;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.07; ctx.fillStyle = s.col;
+      ctx.beginPath(); ctx.moveTo(s.x - 3, 0); ctx.lineTo(s.x + 3, 0); ctx.lineTo(x + 26, ROOM_H); ctx.lineTo(x - 26, ROOM_H); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    for (const d of D.discs) {
+      const a = t * 2 + d.x; R(Math.round(d.x + Math.cos(a) * (d.r - 2)), Math.round(d.y + Math.sin(a) * (d.r - 2)), 1, 1, '#ffffff');
+      if (d.glint) for (let k = 0; k < 4; k++) R(d.x - 2 + ((Math.floor(t * 6) + k) % 4), d.y - 2 + k, 1, 1, ['#fff', '#7cf', '#f7c', '#ff7'][k]);
+    }
+    for (const c of D.cones) { const s = Math.sin(t * 14 + c.p) > 0.3 ? 3 : 2; R(c.x - s, c.y - s, s * 2 + 1, s * 2 + 1, '#3a3a3a'); R(c.x - 1, c.y - 1, 3, 3, '#5a5a5a'); }
+    for (const m of D.meters) { const a = -2.4 + 0.9 * (0.5 + 0.5 * Math.sin(t * 7 + m.p) * Math.sin(t * 2.3 + m.p)); pxLine({ x: m.x, y: m.y }, { x: m.x + Math.cos(a) * 7, y: m.y + Math.sin(a) * 7 }, '#1a1a1a', 1); }
+    for (const n of D.notes) {
+      if (n.neon) {
+        const on = Math.sin(t * 3 + n.x) > -0.7, col = on ? '#ff60d0' : '#5a2a4a';
+        R(n.x - 5, n.y + 12, 5, 4, col); R(n.x - 1, n.y + 2, 1, 12, col); R(n.x + 5, n.y + 10, 5, 4, col); R(n.x + 9, n.y, 1, 12, col); R(n.x - 1, n.y, 11, 2, col);
+        if (on) { ctx.globalAlpha = 0.15; R(n.x - 9, n.y - 3, 22, 22, '#ff60d0'); ctx.globalAlpha = 1; }
+      } else {                                           // little notes drifting up through the air
+        const k = ((t * 0.12 + n.p) % 1), y = n.y - k * 40, x = n.x + Math.sin(t * 2 + n.p) * 4;
+        ctx.globalAlpha = Math.sin(k * Math.PI) * 0.7; R(Math.round(x), Math.round(y), 3, 2, '#ffd070'); R(Math.round(x) + 2, Math.round(y) - 6, 1, 7, '#ffd070'); R(Math.round(x) + 3, Math.round(y) - 6, 2, 1, '#ffd070'); ctx.globalAlpha = 1;
+      }
+    }
+  }
+}
+
 /* ----- room 6: the private library (keeps the big chess screen) ----- */
 function renderChessHall(room) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = ROOM_H; const g = cv.getContext('2d');
@@ -1398,6 +1681,7 @@ function drawTubes(g, room, a) {
 
 /* ------------------------------ ROOM BACKGROUND RENDER ------------------------------ */
 function renderRoomBG(room) {
+  room.decor = null;
   if (GameEngine.modern && room.n !== 6 && !room.noShaft && !room.isFinal) return renderModernBG(room);
   room.modern = null;
   if (room.n === 6) return renderChessHall(room);
@@ -1409,7 +1693,7 @@ function renderRoomBG(room) {
   const P = room.pal, T = room.tiles;
   const sol = (cc, rr) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && T[rr][cc] === 1;
   R(0, 0, W, ROOM_H, P.bg, g);
-  if (room.zone === 1) drawZone1Decor(g, room, Rn); else {
+  if (room.zone === 1) drawZone1Decor(g, room, Rn); else if (room.zone === 2) drawZone2Decor(g, room, Rn); else if (room.zone === 3) drawZone3Decor(g, room, Rn); else {
   // wall panels
   for (let y = 0; y < ROOM_H; y += 32) for (let x = 16; x < W - 16; x += 48) {
     const v = Rn();
@@ -1624,6 +1908,57 @@ function drawFurniture(f, t) {
       R(x + 4 + (fr % 7), top + 6, 2, 2, '#ff3'); R(x + 4 + ((fr + 3) % 8), top + 10, 1, 1, '#f44'); R(x + 10 - (fr % 5), top + 8, 1, 1, '#4ff');
       R(x + 2, top + 15, 12, 3, '#5a3aa8'); R(x + 4, top + 14, 2, 2, '#f33'); R(x + 9, top + 15, 2, 1, '#ff3'); R(x + 11, top + 15, 2, 1, '#3cf');
       R(x + 6, top + 22, 4, 2, '#ffd34a');
+      break;
+    }
+    case 'SERVERRACK': {
+      R(x + 1, top, 14, h, '#0e1218'); R(x + 1, top, 14, 1, '#4a5868'); R(x + 1, top, 1, h, '#3a4656'); R(x + 14, top, 1, h, '#05070a');
+      for (let i = 0; i < 5; i++) {
+        const yy = top + 3 + i * 5; R(x + 3, yy, 10, 4, '#232a34'); R(x + 3, yy, 10, 1, '#343e4a');
+        for (let k = 0; k < 2; k++) R(x + 4 + k * 3, yy + 2, 1, 1, (!f.searched && Math.sin(t * (3 + k + i) + f.seed + i) > 0) ? ['#4f7', '#fd4', '#4cf', '#f44'][(i + k) % 4] : '#1a1e24');
+      }
+      R(x + 3, top + h - 3, 10, 2, '#3a4656');
+      break;
+    }
+    case 'PIANO': {
+      R(x, top, 32, h - 2, '#1a0e0a'); R(x, top, 32, 1, '#4a2e22'); R(x + 31, top, 1, h - 2, '#0a0504');
+      R(x + 4, top + 2, 24, 6, '#2a1810'); R(x + 10, top + 3, 12, 4, '#e8e0c8'); for (let k = 0; k < 3; k++) R(x + 12 + k * 3, top + 4, 1, 2, '#3a3a3a');
+      R(x - 1, top + 9, 34, 4, '#f4f0e4'); for (let k = 0; k < 16; k++) R(x + k * 2, top + 9, 1, 4, '#c8c4b8');
+      for (const k of [1, 2, 4, 5, 6, 8, 9, 11, 12, 13, 15]) R(x + k * 2, top + 9, 1, 2, '#111');
+      R(x + 1, top + 13, 30, 1, '#4a2e22'); R(x + 2, top + h - 2, 2, 2, '#c8a040'); R(x + 28, top + h - 2, 2, 2, '#c8a040'); R(x + 14, top + h - 3, 4, 1, '#c8a040');
+      break;
+    }
+    case 'JUKEBOX': {
+      R(x + 1, top + 4, 14, h - 4, '#6a1a1a'); R(x + 3, top, 10, 5, '#6a1a1a'); R(x + 2, top + 2, 12, 3, '#6a1a1a');
+      const cols = ['#ff4040', '#ffd040', '#40ff80', '#40c0ff', '#ff60d0'];
+      for (let k = 0; k < 4; k++) R(x + 2 + (k % 2) * 11, top + 6 + Math.floor(k / 2) * 8, 1, 7, f.searched ? '#4a2a2a' : cols[(Math.floor(t * 4) + k) % 5]);
+      R(x + 4, top + 3, 8, 8, '#20140a'); R(x + 5, top + 6, 6, 1, '#c8a040'); R(x + 7, top + 4, 2, 2, (Math.floor(t * 3) % 2) ? '#111' : '#333');
+      R(x + 4, top + 13, 8, 6, '#c8a040'); for (let k = 0; k < 3; k++) R(x + 5, top + 14 + k * 2, 6, 1, '#7a5a18');
+      R(x + 4, top + 21, 8, 5, '#20140a'); for (let k = 0; k < 4; k++) R(x + 4 + k * 2, top + 22, 1, 3, '#5a4a3a');
+      R(x + 1, top + h - 2, 14, 2, '#3a0a0a');
+      break;
+    }
+    case 'AMP': {
+      R(x + 1, top, 14, h, '#1a1a1a'); R(x + 1, top, 14, 4, '#c8b890'); for (let k = 0; k < 4; k++) R(x + 3 + k * 3, top + 1, 1, 2, '#2a2a2a');
+      R(x + 2, top + 5, 12, h - 7, '#2a2626'); for (let yy = top + 6; yy < top + h - 2; yy += 2) R(x + 2, yy, 12, 1, '#1e1a1a');
+      const pump = f.searched ? 0 : (Math.sin(t * 12 + f.seed) > 0.4 ? 1 : 0);
+      R(x + 4 - pump, top + 9 - pump, 8 + pump * 2, 8 + pump * 2, '#141414'); R(x + 7, top + 12, 2, 2, '#4a4a4a');
+      R(x + 3, top + h - 1, 10, 1, '#c8b890');
+      break;
+    }
+    case 'DRUMS': {
+      R(x + 9, top + 6, 14, 14, '#c82020'); R(x + 11, top + 8, 10, 10, '#f0e8d8'); R(x + 15, top + 12, 2, 2, '#c82020'); R(x + 9, top + 6, 14, 1, '#ff6060');
+      R(x + 1, top + 10, 8, 5, '#c82020'); R(x + 1, top + 10, 8, 1, '#f0e8d8'); R(x + 4, top + 15, 1, 5, '#9a9a9a');
+      R(x + 23, top + 9, 7, 6, '#c82020'); R(x + 23, top + 9, 7, 1, '#f0e8d8'); R(x + 26, top + 15, 1, 5, '#9a9a9a');
+      const wob = f.searched ? 0 : Math.round(Math.sin(t * 5 + f.seed));
+      R(x - 1, top + 2 + wob, 9, 1, '#e0b040'); R(x + 3, top + 3, 1, 7, '#9a9a9a'); R(x + 25, top + 1 - wob, 9, 1, '#e0b040'); R(x + 29, top + 2, 1, 7, '#9a9a9a');
+      R(x + 13, top + 4, 6, 2, '#6a4a28');
+      break;
+    }
+    case 'RECORDCASE': {
+      R(x + 1, top + 4, 14, h - 4, '#7a5228'); R(x + 1, top + 4, 14, 1, '#a8784a'); R(x + 1, top + h - 1, 14, 1, '#3a2410');
+      const cols = ['#e04040', '#4080e0', '#e0c040', '#40c080', '#c040c0', '#f0f0f0'];
+      for (let k = 0; k < 6; k++) R(x + 2 + k * 2, top + Math.floor(sr() * 3), 2, 6, cols[Math.floor(sr() * cols.length)]);
+      R(x + 4, top + 8, 8, 4, '#3a2410'); R(x + 6, top + 9, 4, 2, '#c8a040');
       break;
     }
     case 'FUSEBOX': {
@@ -5005,6 +5340,7 @@ const GameEngine = {
 GameEngine.drawDecor = function (room) {
   const D = room.decor; if (!D) return;
   const t = this.t;
+  if (D.theme === 'lab' || D.theme === 'music') return drawZoneDecorLive(D, t);
   const hand = (cx, cy, len, ang, col) => pxLine({ x: cx, y: cy }, { x: cx + Math.cos(ang) * len, y: cy + Math.sin(ang) * len }, col, 1);
   if (D.theme === 'access') {
     if (D.here && Math.floor(t * 2) % 2) { R(D.here.x - 2, D.here.y - 1, 4, 4, '#ff2020'); ctx.globalAlpha = 0.4; R(D.here.x - 4, D.here.y - 3, 8, 8, '#ff2020'); ctx.globalAlpha = 1; }
@@ -5053,7 +5389,7 @@ GameEngine.drawDecor = function (room) {
 const MODERN_TINT = {
   1: { light: [255, 206, 120], glass: ['#ffe2a0', '#e0b060', '#fff2c8'] },
   2: { light: [130, 255, 170], glass: ['#b8ffcc', '#5ac888', '#dfffe8'] },
-  3: { light: [120, 225, 255], glass: ['#b8f0ff', '#5ab0d0', '#e0f8ff'] },
+  3: { light: [255, 190, 120], glass: ['#ffe0b0', '#d0a060', '#fff0d8'] },
   4: { light: [255, 168, 96], glass: ['#ffc890', '#d88040', '#ffe0c0'] },
   5: { light: [255, 110, 110], glass: ['#ffb0b0', '#c85050', '#ffd8d8'] }
 };
@@ -5065,6 +5401,8 @@ function renderModernBG(room) {
   const T = room.tiles, tint = MODERN_TINT[room.zone] || MODERN_TINT[2];
   const sol = (cc, rr) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && T[rr][cc] === 1;
   const M = room.modern = { windows: [], beams: [], drips: [] };
+  const themed = room.zone === 2 || room.zone === 3;       // zones 2 and 3 keep their own ambience in this style too
+  if (themed) (room.zone === 2 ? drawZone2Decor : drawZone3Decor)(g, room, Rn); else {
   // 1. stone block wall with slits, cracks and damp stains
   R(0, 0, W, ROOM_H, '#151c1d', g);
   const stone = ['#2a3434', '#263030', '#2e3838', '#232c2c', '#2b3331'];
@@ -5157,6 +5495,7 @@ function renderModernBG(room) {
     g.globalAlpha = 0.6; for (let k = 0; k < tag.length * 2; k++) { const dx2 = x + ri(0, tag.length * 12), len = ri(2, 7); R(dx2, y + 14, 1, len, cols[0], g); } g.globalAlpha = 1;
     g.globalAlpha = 0.25; for (let k = 0; k < 40; k++) R(x + ri(-4, tag.length * 12 + 4), y + ri(-3, 17), 1, 1, cols[1], g); g.globalAlpha = 1;
   } }
+  }
   // 6. platforms: concrete slabs with steel trim, brackets and grime
   for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) {
     if (!T[r][cc]) continue;
@@ -5199,7 +5538,7 @@ function renderModernBG(room) {
   g.fillStyle = vg; g.fillRect(0, 0, W, ROOM_H);
   g.fillStyle = rgba(tint.light, 0.04); g.fillRect(0, 0, W, ROOM_H);
   drawText(room.name, 22, 6, '#4e5c5a', 2, 'left', g);
-  for (let k = 0; k < 3; k++) M.drips.push({ x: ri(30, W - 30), y0: ri(4, 120), t: Rn() * 3 });
+  if (!themed) for (let k = 0; k < 3; k++) M.drips.push({ x: ri(30, W - 30), y0: ri(4, 120), t: Rn() * 3 });
   return c;
 }
 
