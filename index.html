@@ -244,6 +244,8 @@ const AudioManager = {
       this.noiseBuf = a.createBuffer(1, len, a.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      // pre-render the scream samples off the critical path (no hitch at the moment of death)
+      setTimeout(() => { try { const c = this.screamCache = {}; c['2.2|1|true'] = this.screamBuf(2.2, 1, true); c['2.6|1|false'] = this.screamBuf(2.6, 1, false); } catch (e) { /* render on demand */ } }, 300);
       // persistent robot hum
       const ho = a.createOscillator(); ho.type = 'sawtooth'; ho.frequency.value = 58;
       const ho2 = a.createOscillator(); ho2.type = 'square'; ho2.frequency.value = 117.3;
@@ -347,49 +349,71 @@ const AudioManager = {
   correct() { this.tone('square', 1046, 1568, 0.08, 0.04); },
   denied() { this.tone('square', 150, 150, 0.25, 0.08); this.tone('square', 110, 110, 0.25, 0.08, 0.25); },
   door() { this.tone('sawtooth', 90, 320, 0.9, 0.08); this.noise(0.9, 0.08, 'lowpass', 600); },
-  // a long, terrified human scream: voiced source + vowel formants + panic vibrato + breath, with a falling pitch
-  // opts (death scream): dur, vol, pitch multiplier, shriek (louder and harsher)
+  // a long, falling "AAAAAAaaaahhh..." scream in the style of the old 8-bit digitized samples:
+  // rendered sample by sample (glottal pulses -> male "AH" formant resonators -> rasp), then
+  // crushed like a home-computer digi: ~5.5 kHz sample-and-hold and 4-bit amplitude steps.
+  // opts: dur (s), vol, pitch multiplier, shriek (sharper, louder attack)
+  screamBuf(dur, pm, shriek) {
+    const a = this.ctx, sr = a.sampleRate, len = Math.floor(sr * dur), buf = a.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    const f0Peak = 430 * pm, f0End = 120 * pm, atk = shriek ? 0.05 : 0.09, hold = dur * 0.16;
+    const pitchAt = (t) => {
+      if (t < atk) return f0Peak * (0.72 + 0.28 * t / atk);                           // sharp onset up to the peak
+      if (t < atk + hold) return f0Peak * (1 - 0.06 * (t - atk) / hold);               // strained top of the yell
+      const u = (t - atk - hold) / (dur - atk - hold);                                 // long falling glide
+      return f0Peak * 0.94 * Math.pow(f0End / (f0Peak * 0.94), Math.pow(u, 0.85));
+    };
+    // two-pole resonator state per formant
+    const forms = [[800, 90, 1.0], [1180, 110, 0.55], [2550, 160, 0.28], [3400, 220, 0.12]].map(([f, bw, g]) => ({ f, bw, g, y1: 0, y2: 0 }));
+    let ph = 0, prev = 0, peak = 1e-6;
+    const vibF = 6.2 + Math.random(), jitter = () => 1 + (Math.random() - 0.5) * 0.03;
+    let jit = 1;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, u = t / dur;
+      const f0 = pitchAt(t) * (1 + 0.025 * Math.sin(2 * Math.PI * vibF * t) * Math.min(1, t / 0.25)) * jit;
+      ph += f0 / sr; if (ph >= 1) { ph -= 1; jit = jitter(); }
+      // Rosenberg glottal pulse, differentiated (sharp closure = buzzy chest voice)
+      const oq = 0.55, g = ph < oq * 0.66 ? 0.5 * (1 - Math.cos(Math.PI * ph / (oq * 0.66))) : (ph < oq ? Math.cos(0.5 * Math.PI * (ph - oq * 0.66) / (oq * 0.34)) : 0);
+      let src = g - prev; prev = g;
+      src += (Math.random() - 0.5) * (0.05 + 0.1 * u) * (shriek ? 1.4 : 1);          // breath / rasp, grows as he runs out of air
+      // vowel slides from bright "AA" toward a darker "AH-OH" as the voice falls away
+      let s = 0;
+      for (let k = 0; k < forms.length; k++) {
+        const fm = forms[k], fc = fm.f * (k === 0 ? 1.08 - 0.22 * u : k === 1 ? 1.05 - 0.2 * u : 1 - 0.05 * u) * (shriek && u < 0.2 ? 1.06 : 1);
+        const r = Math.exp(-Math.PI * fm.bw / sr), c = 2 * r * Math.cos(2 * Math.PI * fc / sr);
+        const y = src * (1 - r) + c * fm.y1 - r * r * fm.y2; fm.y2 = fm.y1; fm.y1 = y; s += y * fm.g;
+      }
+      // envelope: punchy start, steady yell, fade out along the fall
+      const env = Math.min(1, t / 0.02) * (u < 0.3 ? 1 : Math.pow(1 - (u - 0.3) / 0.7, 1.4));
+      d[i] = s * env; if (Math.abs(d[i]) > peak) peak = Math.abs(d[i]);
+    }
+    // normalise + soft clip, then lo-fi "digi" crush
+    const hold_ = Math.max(1, Math.round(sr / 5500)); let held = 0;
+    for (let i = 0; i < len; i++) {
+      if (i % hold_ === 0) { const x = Math.tanh(1.8 * d[i] / peak) / Math.tanh(1.8); held = Math.round(x * 7.5) / 7.5; }
+      d[i] = held;
+    }
+    return buf;
+  },
   scream(opts) {
     if (!this.ready) return null;
-    const o_ = opts || {}, a = this.ctx, t = a.currentTime, dur = o_.dur || 2.6, vol = o_.vol || 0.32, pm = o_.pitch || 1, drive = o_.shriek ? 4.2 : 2.6;
-    const out = a.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(vol, t + 0.04);
-    out.gain.setValueAtTime(vol * 0.94, t + dur - 0.5); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const shaper = a.createWaveShaper(); const curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * drive); } shaper.curve = curve;
-    const src = a.createGain(); src.gain.value = 0.5;
-    const oscs = [];
-    for (const det of [0, 7, -9]) {
-      const o = a.createOscillator(); o.type = 'sawtooth'; o.detune.value = det;
-      o.frequency.setValueAtTime(620 * pm, t); o.frequency.linearRampToValueAtTime(980 * pm, t + Math.min(0.35, dur * 0.2));
-      o.frequency.linearRampToValueAtTime(860 * pm, t + dur * 0.46); o.frequency.exponentialRampToValueAtTime(380 * pm, t + dur);
-      o.connect(src); oscs.push(o);
-    }
-    const vib = a.createOscillator(); vib.frequency.value = 7.5; const vg = a.createGain(); vg.gain.value = o_.shriek ? 60 : 38;
-    vib.connect(vg); oscs.forEach(o => vg.connect(o.frequency));
-    const jit = a.createOscillator(); jit.type = 'square'; jit.frequency.value = 23; const jg = a.createGain(); jg.gain.value = 12;
-    jit.connect(jg); oscs.forEach(o => jg.connect(o.frequency));
-    src.connect(shaper);
-    for (const [f, q, g] of [[850, 6, 1.0], [1250, 7, 0.7], [2700, 9, 0.35], [3500, 10, 0.18]]) {   // vowel "AAAH"
-      const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
-      const bg = a.createGain(); bg.gain.value = g; shaper.connect(bp); bp.connect(bg); bg.connect(out);
-    }
-    const n = a.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
-    const nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2200; nf.Q.value = 1.2;
-    const ng = a.createGain(); ng.gain.value = 0.12; n.connect(nf); nf.connect(ng); ng.connect(out);
-    out.connect(this.master);
-    const all = oscs.concat([vib, jit, n]);
-    all.forEach(o => o.start(t)); all.forEach(o => o.stop(t + dur + 0.05));
+    const o_ = opts || {}, a = this.ctx, t = a.currentTime, dur = o_.dur || 2.6, vol = o_.vol || 0.32, pm = o_.pitch || 1;
+    const key = dur + '|' + pm + '|' + !!o_.shriek, cache = this.screamCache || (this.screamCache = {});
+    const n = a.createBufferSource(); n.buffer = cache[key] || (cache[key] = this.screamBuf(dur, pm, !!o_.shriek));
+    n.playbackRate.value = frand(0.95, 1.05);                                                     // a slightly different yell each time
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; lp.Q.value = 0.5;   // tame the harshest aliasing, keep the grit
+    const out = a.createGain(); out.gain.value = vol * 0.9;
+    n.connect(lp); lp.connect(out); out.connect(this.master); n.start(t);
     let stopped = false;
     return {
       stop: (fade) => {
         if (stopped) return; stopped = true;
         const now = a.currentTime;
-        try { out.gain.cancelScheduledValues(now); out.gain.setValueAtTime(out.gain.value, now); out.gain.linearRampToValueAtTime(0.0001, now + (fade || 0.03)); all.forEach(o => o.stop(now + (fade || 0.03) + 0.05)); } catch (e) { /* already stopped */ }
+        try { out.gain.cancelScheduledValues(now); out.gain.setValueAtTime(out.gain.value, now); out.gain.linearRampToValueAtTime(0.0001, now + (fade || 0.03)); n.stop(now + (fade || 0.03) + 0.05); } catch (e) { /* already stopped */ }
       }
     };
   },
-  // Peter's terrified death scream (robot beam / electric trap / spikes): shorter, louder, higher and harsher
-  deathScream() { return this.scream({ dur: 1.9, vol: 0.5, pitch: 1.12, shriek: true }); },
+  // Peter's death scream (robot beam / electric trap / spikes): the classic long falling "AAAAAaaahhh"
+  deathScream() { return this.scream({ dur: 2.2, vol: 0.5, pitch: 1.0, shriek: true }); },
   splat() { this.noise(0.25, 0.4, 'lowpass', 700); this.tone('sine', 130, 30, 0.3, 0.25); this.noise(0.06, 0.25, 'highpass', 3000); },
   liftDing() { this.tone('triangle', 988, 988, 0.15, 0.06); this.tone('triangle', 784, 784, 0.25, 0.06, 0.12); },
   victory() {
