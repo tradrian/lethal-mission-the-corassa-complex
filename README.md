@@ -8,10 +8,12 @@ Open `index.html` in any modern browser (double-click). Everything is in that si
 
 ## Controls
 
-- A / D or Left / Right: move
-- Space: acrobatic jump
-- W or Up: use elevator, search furniture, climb ledge
-- S or Down: elevator down, hang from edge, let go
-- E or I: puzzle inventory / pocket computer
-- F: fire (if you have ammo)
-- V: switch visual style (modern / classic)
+- A / D or Left / Right: run (with inertia)
+- Shift + direction: tiptoe, safe over spike traps
+- Space: acrobatic jump / jump up to a ledge
+- W or Up: lift up / search (hold) / climb / use
+- S or Down: lift down / hang from edge / stairs
+- E or I: pocket computer
+- Keyboard + mouse: type passwords on the computers
+- P or Esc: pause
+- M: music on/off, V: visual style (modern / classic)
