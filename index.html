@@ -1382,10 +1382,10 @@ function drawZone2Decor(g, room, Rn) {
     for (let x = 18; x < W - 18; x += 6) R(x, y1 - 7, 3, 5, '#141a22', g);
   }
   // free-standing lab equipment, the mix depends on the room
+  // only a few wall CRTs and racks, at most one per level, so they are never mistaken for searchable furniture
   const W8 = {
-    'MAINFRAME HALL': { mainframe: 5, rack: 2, panel: 2, crt: 1, printer: 1 }, 'SERVER FARM': { rack: 6, panel: 1, crt: 1, mainframe: 1 },
-    'TAPE LIBRARY': { tapes: 5, mainframe: 2, rack: 1, printer: 1 }, 'TERMINAL POOL': { crt: 5, printer: 2, rack: 1, panel: 1 },
-    'CONTROL CENTER': { panel: 4, crt: 3, rack: 2 }
+    'MAINFRAME HALL': { rack: 1, crt: 1 }, 'SERVER FARM': { rack: 3, crt: 1 }, 'TAPE LIBRARY': { rack: 1, crt: 1 },
+    'TERMINAL POOL': { crt: 3, rack: 1 }, 'CONTROL CENTER': { crt: 1, rack: 1 }
   }[theme];
   const kinds = W8 ? Object.keys(W8) : [], total = kinds.reduce((s, k) => s + W8[k], 0);
   const choose = () => { let v = Rn() * total; for (const k of kinds) { v -= W8[k]; if (v < 0) return k; } return kinds[0]; };
@@ -1430,17 +1430,16 @@ function drawZone2Decor(g, room, Rn) {
       for (let y = top + 3; y < fl - 10; y += 10) { R(x + 2, y + 8, 26, 1, '#5a6a7c', g); for (let k = 0; k < 4; k++) { R(x + 3 + k * 7, y + 1, 6, 7, ['#c8ccd0', '#3a6aa8', '#c8a040', '#a83a3a'][ri(0, 3)], g); R(x + 5 + k * 7, y + 3, 2, 2, '#1a1e24', g); } }
     }
   };
-  if (room.n === 12) {                      // the protocol room: racks flanking the giant screen
-    for (const x0 of [20, 52, 404, 436]) put('rack', x0, 0, 240);
-  } else if (W8) for (const [y0, y1] of Z1_BANDS) {
-    let x = y0 === 0 ? 112 : y0 === 192 ? 46 : 22;
-    const xEnd = y0 === 192 ? W - 48 : W - 20;        // keep the EXIT signs clear
-    while (x < W - 40) {
-      const kind = choose(), w = WID[kind];
-      if (x + w > xEnd) break;
-      if (blocked(x, x + w)) { x += 12; continue; }
-      if (Rn() < 0.18) { x += 14; continue; }
-      put(kind, x, y0, y1); x += w + ri(6, 14);
+  const busy = (x0, x1, fy) => room.furniture.some(f => f.floorY === fy && x1 > f.x - 10 && x0 < f.x + f.w + 10) ||
+    (room.terminal && fy === 240 && x1 > room.terminal.x - 10 && x0 < room.terminal.x + 26);
+  if (room.n === 12) put('rack', 24, 0, 240);         // the protocol room: one rack beside the giant screen
+  else if (W8) for (const [y0, y1] of Z1_BANDS) {
+    if (Rn() < 0.25) continue;                        // some levels get no equipment at all
+    const kind = choose(), w = WID[kind], x0 = y0 === 0 ? 112 : y0 === 192 ? 46 : 22, x1 = (y0 === 192 ? W - 48 : W - 20) - w;
+    for (let a = 0; a < 30; a++) {
+      const x = ri(x0, x1);
+      if (blocked(x, x + w) || busy(x, x + w, y1)) continue;
+      put(kind, x, y0, y1); break;
     }
   }
   R(0, 0, W, ROOM_H, 'rgba(6,10,18,0.32)', g);       // push the backdrop back so searchable furniture stands out
