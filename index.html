@@ -141,11 +141,13 @@ function wrapText(str, max) {
    Type "zz1" .. "zz5" during play to jump to the first room of that zone.
    Type "t1" / "t2" / "t3" to jump to the last room of zone 1 / 2 / 3 (chess, protocol numbers,
    SoundMON) with everything that room needs already collected.
+   Type "robots" to switch robots, spike traps and electrified pits off; type it again to restore them.
    TO REMOVE BEFORE RELEASE: set DEV_CHEATS = false, or delete this block and every line
    tagged "DEV_CHEAT". */
 const DEV_CHEATS = true;
 const DevCheat = {
   on: false, t: 0, buf: '', word: 'peter', DURATION: 40,
+  robotsOff: false,   // "robots": robots + spike traps + electrified pits off until typed again
   key(e) {
     if (!DEV_CHEATS || !e.key || e.key.length !== 1) return;
     const st = GameEngine.state;
@@ -155,6 +157,7 @@ const DevCheat = {
     if (zm) { this.buf = ''; this.warp(+zm[1]); return; }
     const tm = this.buf.match(/t([1-3])$/);
     if (tm) { this.buf = ''; this.testRoom(+tm[1]); return; }
+    if (this.buf.endsWith('robots')) { this.buf = ''; this.toggleRobots(); return; }
     if (!this.buf.endsWith(this.word)) return;
     this.buf = '';
     GameEngine.paused = false;                     // the "p" in "peter" toggles pause; undo that
@@ -184,6 +187,13 @@ const DevCheat = {
     if (G.scene === 'room' && G.room) Lift.save(G.room);
     G.enterRoom(n, room.stairs ? { x: room.stairs.x + 16, y: 240, facing: 1 } : { x: W - 7, y: 240, facing: -1 });
     G.notify('DEV TEST: ROOM ' + n + ' - ' + ['ALL 20 CHESS PIECES GIVEN', 'ALL 6 PROTOCOL NUMBERS GIVEN', 'SOUNDMON PLAYABLE WITHOUT ITS PARTS'][z - 1], '#ff60ff', 3);
+    AudioManager.click();
+  },
+  toggleRobots() {
+    const G = GameEngine;
+    this.robotsOff = !this.robotsOff;
+    if (this.robotsOff) for (const tr of TrapManager.traps) { tr.state = 0; tr.ext = 0; tr.t = 0; }
+    G.notify(this.robotsOff ? 'DEV CHEAT: ROBOTS AND TRAPS DISABLED (TYPE "ROBOTS" AGAIN TO RESTORE)' : 'DEV CHEAT: ROBOTS AND TRAPS ACTIVE AGAIN', this.robotsOff ? '#ff60ff' : '#c0c0c0', 3);
     AudioManager.click();
   },
   update(dt) {
@@ -2184,6 +2194,7 @@ const TrapManager = {
   traps: [],
   load(room) { this.traps = room.traps.map(t => ({ c: t.c, r: t.r, x0: t.c * TS, fy: t.r * TS, state: 0, ext: 0, t: 0, bloody: false })); },
   update(dt, p) {
+    if (DevCheat.robotsOff) return;                                   // DEV_CHEAT
     for (const tr of this.traps) {
       const cxp = tr.x0 + 8;
       const near = !p.dead && p.state !== 'HANGING' && p.state !== 'CLIMBING' && Math.abs(p.x - cxp) < 28 && p.y <= tr.fy + 2 && p.y >= tr.fy - 40;
@@ -2272,6 +2283,7 @@ const RobotAI = {
     if (r.x <= r.minX) { r.x = r.minX; r.dir = 1; } else if (r.x >= r.maxX) { r.x = r.maxX; r.dir = -1; }
   },
   update(dt, p) {
+    if (DevCheat.robotsOff) { for (const r of this.list) r.anim += dt; return; }   // DEV_CHEAT
     const frozen = GameEngine.robotFreeze > 0;
     for (const r of this.list) {
       r.anim += dt;
@@ -2574,6 +2586,11 @@ const PlayerController = {
     if (!p.scream && p.vy > 40 && p.y - p.minY > 10 && this.predictLanding() - p.minY > FALL_DEATH) p.scream = AudioManager.scream() || true;
     p.state = p.vy < 0 ? 'JUMP' : 'FALL';
     if (this.tryGrab(prevY)) return;
+    if (p.y > ROOM_H - 6 && DevCheat.robotsOff) {                        // DEV_CHEAT: pits are harmless, put Swift back on the edge
+      const pit = GameEngine.room.pits.find(q => p.x >= q.c0 * TS - 4 && p.x <= (q.c1 + 1) * TS + 4);
+      if (pit) { const l = pit.c0 * TS - 6, r = (pit.c1 + 1) * TS + 6; p.x = (p.x - l < r - p.x && pit.c0 > 1) ? l : r; }
+      p.y = 240; p.vy = 0; p.vx = 0; p.minY = p.y; p.invuln = 1; this.stopScream(0.1); if (this.checkGround()) p.state = 'IDLE'; return;
+    }
     if (p.y > ROOM_H - 6) { this.die('pit'); }
   },
   land(dir) {
@@ -5229,7 +5246,7 @@ const GameEngine = {
     if (this.d2T > 0) { obj = 'DOOR D2 OPEN: REACH ZONE 3 IN ' + fmtMS(this.d2T) + '!'; oc = this.d2T <= 10 && blink ? '#ff4040' : '#7cfc9a'; }
     else if (this.z2T > 0 && !(this.scene === 'room' && this.gas.active)) { obj = 'ZONE 2 RESET: FIND THE 6 NUMBERS (' + this.z2nums.length + '/6) - ' + fmtMS(this.z2T) + ' LEFT'; oc = this.z2T <= 60 && blink ? '#ff4040' : '#ffb040'; }
     drawText(obj, 6, 19, oc);
-    if (DevCheat.on) drawText('DEV CHEAT: ' + Math.ceil(DevCheat.t) + 'S', 474, 19, '#ff60ff', 1, 'right');   // DEV_CHEAT
+    if (DevCheat.on || DevCheat.robotsOff) drawText((DevCheat.robotsOff ? 'NO ROBOTS ' : '') + (DevCheat.on ? 'DEV CHEAT: ' + Math.ceil(DevCheat.t) + 'S' : ''), 474, 19, '#ff60ff', 1, 'right');   // DEV_CHEAT
   },
   drawOverlays(bottom) {
     const n = bottom && this.state === 'CHESS_VIEW' ? null : this.note;
