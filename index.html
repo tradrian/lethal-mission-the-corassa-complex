@@ -212,7 +212,7 @@ const Input = {
       if (!Input.down.has(k)) Input.pressed.add(k);
       Input.down.add(k);
       if (block.includes(k) || ((k === 'Backspace' || k === 'Tab') && (GameEngine.state === 'COMPUTER_VIEW' || GameEngine.state === 'PROTOCOL_VIEW'))) e.preventDefault();
-      if (e.key && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter')) { Input.typed.push(e.key); if (Input.typed.length > 64) Input.typed.shift(); }
+      if (e.key && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter')) { Input.typed.push(e.key); if (Input.typed.length > 64) Input.typed.shift(); }
       AudioManager.init();
       DevCheat.key(e);                                                // DEV_CHEAT
     });
@@ -2691,8 +2691,9 @@ const ProtocolScreen = {
     if (Input.wasPressed('ArrowRight', 'Tab')) { this.sel = (this.sel + 1) % 6; AudioManager.click(); }
     for (const k of Input.typed) {
       if (k === 'Enter') { this.submit(); continue; }
-      if (solved || locked) continue;
-      if (k === 'Backspace') { if (this.vals[this.sel] === '' && this.sel > 0) this.sel--; this.vals[this.sel] = this.vals[this.sel].slice(0, -1); AudioManager.typeTick(); continue; }
+      if (solved) continue;
+      if (k === 'Backspace' || k === 'Delete') { if (this.vals[this.sel] === '' && this.sel > 0) this.sel--; this.vals[this.sel] = this.vals[this.sel].slice(0, -1); AudioManager.typeTick(); continue; }
+      if (locked) continue;
       if (k === ' ' || k === ',') { this.sel = Math.min(5, this.sel + 1); continue; }
       if (/^[0-9]$/.test(k)) {
         if (this.vals[this.sel].length >= 3) this.sel = Math.min(5, this.sel + 1);
@@ -2748,7 +2749,7 @@ const SMON_PADS = [
 ];
 const SMON_KEYS = [['ArrowUp', 'KeyW', 'Digit1', 'Numpad8'], ['ArrowRight', 'KeyD', 'Digit2', 'Numpad6'], ['ArrowDown', 'KeyS', 'Digit3', 'Numpad2'], ['ArrowLeft', 'KeyA', 'Digit4', 'Numpad4']];
 // 5 sequences, easy to hard: target length, light-on time and gap (seconds)
-const SMON_LEVELS = [{ len: 4, on: 0.60, gap: 0.20 }, { len: 6, on: 0.50, gap: 0.16 }, { len: 8, on: 0.42, gap: 0.13 }, { len: 10, on: 0.34, gap: 0.10 }, { len: 12, on: 0.28, gap: 0.08 }];
+const SMON_LEVELS = [{ len: 2, on: 0.60, gap: 0.20 }, { len: 4, on: 0.52, gap: 0.17 }, { len: 6, on: 0.44, gap: 0.14 }, { len: 8, on: 0.37, gap: 0.11 }, { len: 10, on: 0.31, gap: 0.09 }];   // max 10 notes (Adrián)
 const SMON_TIMEOUT = 4;                 // seconds to press the next pad before it counts as a mistake
 const SMON_DEV = { x: 240, y: 150, ro: 86, ri: 34 };   // device geometry on the hi-res screen (logical coords)
 const SoundMon = {
@@ -3209,8 +3210,8 @@ const ComputerTerminal = {
     if (Input.wasPressed('Escape')) { this.close(); return; }
     for (const k of Input.typed) {
       if (k === 'Enter') { this.submit(); continue; }
+      if (k === 'Backspace' || k === 'Delete') { this.input = this.input.slice(0, -1); AudioManager.typeTick(); continue; }   // erasing works even while locked
       if (this.lockLeft() > 0) continue;
-      if (k === 'Backspace') { this.input = this.input.slice(0, -1); AudioManager.typeTick(); continue; }
       if (k.length === 1 && this.input.length < 28 && /[ -~]/.test(k)) { this.input += k.toUpperCase(); AudioManager.typeTick(); }
     }
   },
