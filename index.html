@@ -137,6 +137,7 @@ function wrapText(str, max) {
    Type "peter" during play: for 40 seconds the countdown is frozen (no death penalty either)
    and the room's security terminal can always disable its robots. After 40 s everything
    reactivates automatically. Typing "peter" again turns it off early.
+   Type "zz1" .. "zz5" during play to jump to the first room of that zone.
    TO REMOVE BEFORE RELEASE: set DEV_CHEATS = false, or delete this block and every line
    tagged "DEV_CHEAT". */
 const DEV_CHEATS = true;
@@ -146,14 +147,25 @@ const DevCheat = {
     if (!DEV_CHEATS || !e.key || e.key.length !== 1) return;
     const st = GameEngine.state;
     if (st === 'TITLE_SCREEN' || st === 'COMPUTER_VIEW' || st === 'PROTOCOL_VIEW' || st === 'GAME_OVER' || st === 'VICTORY') { this.buf = ''; return; }
-    this.buf = (this.buf + e.key.toLowerCase()).slice(-this.word.length);
-    if (this.buf !== this.word) return;
+    this.buf = (this.buf + e.key.toLowerCase()).slice(-8);
+    const zm = this.buf.match(/zz([1-5])$/);
+    if (zm) { this.buf = ''; this.warp(+zm[1]); return; }
+    if (!this.buf.endsWith(this.word)) return;
     this.buf = '';
     GameEngine.paused = false;                     // the "p" in "peter" toggles pause; undo that
     if (this.on) { this.stop(); return; }
     this.on = true; this.t = this.DURATION;
     GameEngine.notify('DEV CHEAT ON (' + this.DURATION + 'S): TIMER FROZEN, TERMINALS DISABLE ROBOTS', '#ff60ff', 3);
     if (GameEngine.state === 'TERMINAL_VIEW') SecuritySystem.buildOpts();
+    AudioManager.click();
+  },
+  // "zz1".."zz5": jump to the first room of that zone (development only)
+  warp(z) {
+    const G = GameEngine, n = [1, 7, 13, 19, 25][z - 1], room = WorldManager.room(n);
+    G.paused = false; G.state = 'PLAYING'; AudioManager.liftOn(false);
+    if (G.scene === 'room' && G.room) G.room.liftY = Lift.moving ? (Lift.target >= 0 && Lift.target <= 240 ? Lift.target : 240) : Lift.y;
+    G.enterRoom(n, room.exits.L || !room.exits.R ? { x: 7, y: 240, facing: 1 } : { x: W - 7, y: 240, facing: -1 });
+    G.notify('DEV WARP: ZONE ' + z + ' (ROOM ' + n + ')', '#ff60ff', 2.5);
     AudioManager.click();
   },
   update(dt) {
