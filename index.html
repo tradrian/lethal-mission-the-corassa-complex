@@ -139,8 +139,8 @@ function wrapText(str, max) {
    and the room's security terminal can always disable its robots. After 40 s everything
    reactivates automatically. Typing "peter" again turns it off early.
    Type "zz1" .. "zz5" during play to jump to the first room of that zone.
-   Type "t1" / "t2" / "t3" to jump to the last room of zone 1 / 2 / 3 (chess, protocol numbers,
-   SoundMON) with everything that room needs already collected.
+   Type "t1" / "t2" / "t3" / "t4" to jump to the last room of zone 1 / 2 / 3 / 4 (chess, protocol numbers,
+   SoundMON, PillMan) with everything that room needs already collected.
    Type "robots" to switch robots, spike traps and electrified pits off; type it again to restore them.
    TO REMOVE BEFORE RELEASE: set DEV_CHEATS = false, or delete this block and every line
    tagged "DEV_CHEAT". */
@@ -151,11 +151,11 @@ const DevCheat = {
   key(e) {
     if (!DEV_CHEATS || !e.key || e.key.length !== 1) return;
     const st = GameEngine.state;
-    if (st === 'TITLE_SCREEN' || st === 'COMPUTER_VIEW' || st === 'PROTOCOL_VIEW' || st === 'GAME_OVER' || st === 'VICTORY') { this.buf = ''; return; }
+    if (st === 'TITLE_SCREEN' || st === 'COMPUTER_VIEW' || st === 'PROTOCOL_VIEW' || st === 'PILLMAN_VIEW' || st === 'GAME_OVER' || st === 'VICTORY') { this.buf = ''; return; }
     this.buf = (this.buf + e.key.toLowerCase()).slice(-8);
     const zm = this.buf.match(/zz([1-5])$/);
     if (zm) { this.buf = ''; this.warp(+zm[1]); return; }
-    const tm = this.buf.match(/t([1-3])$/);
+    const tm = this.buf.match(/t([1-4])$/);
     if (tm) { this.buf = ''; this.testRoom(+tm[1]); return; }
     if (this.buf.endsWith('robots')) { this.buf = ''; this.toggleRobots(); return; }
     if (!this.buf.endsWith(this.word)) return;
@@ -176,17 +176,18 @@ const DevCheat = {
     G.notify('DEV WARP: ZONE ' + z + ' (ROOM ' + n + ')', '#ff60ff', 2.5);
     AudioManager.click();
   },
-  // "t1" / "t2" / "t3": jump to the last room of zone 1 / 2 / 3 with everything it needs (development only)
+  // "t1" / "t2" / "t3" / "t4": jump to the last room of zone 1 / 2 / 3 / 4 with everything it needs (development only)
   testRoom(z) {
-    const G = GameEngine, n = [6, 12, 18][z - 1], room = WorldManager.room(n);
-    if (G.state === 'SOUNDMON_VIEW' || G.state === 'CHESS_VIEW' || G.state === 'POCKET_VIEW' || G.state === 'TERMINAL_VIEW') G.state = 'PLAYING';
+    const G = GameEngine, n = [6, 12, 18, 24][z - 1], room = WorldManager.room(n);
+    if (G.state === 'SOUNDMON_VIEW' || G.state === 'PILLMAN_VIEW' || G.state === 'CHESS_VIEW' || G.state === 'POCKET_VIEW' || G.state === 'TERMINAL_VIEW') G.state = 'PLAYING';
     if (z === 1) G.chessFound = shuffle(CHESS_PIECES.map(p => p[0] + '@' + p[1]));
     if (z === 2) { G.z2nums = shuffle(Z2_NUMBERS.slice()); G.clueCount[2] = 6; G.z2tries = Z2_ATTEMPTS; G.z2T = 0; }
     if (z === 3) SoundMon.free = true;
+    if (z === 4) PillMan.free = true;
     G.paused = false; AudioManager.liftOn(false);
     if (G.scene === 'room' && G.room) Lift.save(G.room);
     G.enterRoom(n, room.stairs ? { x: room.stairs.x + 16, y: 240, facing: 1 } : { x: W - 7, y: 240, facing: -1 });
-    G.notify('DEV TEST: ROOM ' + n + ' - ' + ['ALL 20 CHESS PIECES GIVEN', 'ALL 6 PROTOCOL NUMBERS GIVEN', 'SOUNDMON PLAYABLE WITHOUT ITS PARTS'][z - 1], '#ff60ff', 3);
+    G.notify('DEV TEST: ROOM ' + n + ' - ' + ['ALL 20 CHESS PIECES GIVEN', 'ALL 6 PROTOCOL NUMBERS GIVEN', 'SOUNDMON PLAYABLE WITHOUT ITS PARTS', 'PILLMAN PLAYABLE WITHOUT ITS PARTS'][z - 1], '#ff60ff', 3);
     AudioManager.click();
   },
   toggleRobots() {
@@ -693,16 +694,16 @@ const FURN_DEF = {
   LOCKER: { w: 16, h: 30, t: 1.5 }, VENDING: { w: 16, h: 30, t: 1.8 }, COPIER: { w: 32, h: 18, t: 1.2 }, SOFA: { w: 32, h: 14, t: 1.0 },
   FRIDGE: { w: 16, h: 28, t: 1.4 }, SAFE: { w: 16, h: 16, t: 2.0 }, FUSEBOX: { w: 16, h: 22, t: 1.2 },
   MAINFRAME: { w: 32, h: 30, t: 2.6 }, TAPEDRIVE: { w: 16, h: 30, t: 1.8 }, MAINFRAME2: { w: 32, h: 30, t: 2.6 },
-  CRATE: { w: 16, h: 14, t: 0.9 }, PLANT: { w: 16, h: 22, t: 0.8 }, WATERCOOLER: { w: 16, h: 26, t: 1.0 }, LABTABLE: { w: 32, h: 22, t: 1.7 }, ARCADE: { w: 16, h: 30, t: 1.6 },
+  CRATE: { w: 16, h: 14, t: 0.9 }, PLANT: { w: 16, h: 22, t: 0.8 }, WATERCOOLER: { w: 16, h: 26, t: 1.0 }, LABTABLE: { w: 32, h: 22, t: 1.7 }, ARCADE: { w: 16, h: 30, t: 1.6 }, PINBALL: { w: 32, h: 26, t: 1.8 }, SODA: { w: 16, h: 30, t: 1.5 }, ARMCHAIR: { w: 16, h: 16, t: 1.0 },
   SERVERRACK: { w: 16, h: 30, t: 1.6 }, PIANO: { w: 32, h: 20, t: 1.8 }, JUKEBOX: { w: 16, h: 30, t: 1.5 }, AMP: { w: 16, h: 22, t: 1.2 }, DRUMS: { w: 32, h: 22, t: 1.6 }, RECORDCASE: { w: 16, h: 16, t: 1.3 }
 };
-const ZONE_ONLY_FURN = ['SERVERRACK', 'PIANO', 'JUKEBOX', 'AMP', 'DRUMS', 'RECORDCASE'];
+const ZONE_ONLY_FURN = ['SERVERRACK', 'PIANO', 'JUKEBOX', 'AMP', 'DRUMS', 'RECORDCASE', 'PINBALL', 'SODA', 'ARMCHAIR'];
 const FURN_TYPES = Object.keys(FURN_DEF).filter(k => k !== 'FUSEBOX' && !ZONE_ONLY_FURN.includes(k));
 const FURN_NAME = {
   TERMINAL: 'COMPUTER TERMINAL', CABINET: 'FILING CABINET', DESK: 'DESK', BOOKSHELF: 'BOOKSHELF', LOCKER: 'SECURITY LOCKER',
   VENDING: 'VENDING MACHINE', COPIER: 'COPIER', SOFA: 'SOFA', FRIDGE: 'FRIDGE', SAFE: 'WALL SAFE', FUSEBOX: 'FUSE BOX',
   MAINFRAME: 'TAPE MAINFRAME', TAPEDRIVE: 'PUNCHED TAPE UNIT', MAINFRAME2: 'TAPE MAINFRAME',
-  CRATE: 'SUPPLY CRATE', PLANT: 'POTTED PLANT', WATERCOOLER: 'WATER COOLER', LABTABLE: 'LAB TABLE', ARCADE: 'ARCADE CABINET',
+  CRATE: 'SUPPLY CRATE', PLANT: 'POTTED PLANT', WATERCOOLER: 'WATER COOLER', LABTABLE: 'LAB TABLE', ARCADE: 'ARCADE CABINET', PINBALL: 'PINBALL MACHINE', SODA: 'SODA MACHINE', ARMCHAIR: 'ARMCHAIR',
   SERVERRACK: 'SERVER RACK', PIANO: 'UPRIGHT PIANO', JUKEBOX: 'JUKEBOX', AMP: 'GUITAR AMP', DRUMS: 'DRUM KIT', RECORDCASE: 'RECORD CRATE'
 };
 const HINTS = [
@@ -726,7 +727,7 @@ const NOTHING_MSG = [
 
 /* ----- complex layout (from the game plan) ----- */
 const ZONE_OF = n => n <= 6 ? 1 : n <= 12 ? 2 : n <= 18 ? 3 : n <= 24 ? 4 : n <= 30 ? 5 : 6;
-const REASONING = { 6: 'chess', 12: 'protocol', 18: 'soundmon', 24: 'key3' };
+const REASONING = { 6: 'chess', 12: 'protocol', 18: 'soundmon', 24: 'pillman' };
 const SHAFTS = {
   A1: { zone: 1, stops: [{ L: 1 }, { L: 2 }, { L: 3 }, { L: 4 }, { L: 5 }, { R: 'P1' }] },
   A2: { zone: 2, stops: [{ L: 7, R: 8 }, { L: 9, R: 10 }, { R: 11 }, { L: 'P1', R: 'P2' }] },
@@ -782,8 +783,6 @@ const z2Reach = cb => { const st = z2Stops(cb); return st[st.length - 1] + (cb.f
 const z2NearShaft = (lay, c) => lay.cabins.some(cb => c >= cb.c - 1 && c <= cb.c + 2);
 // zone 3: parts of the SoundMON memory game (4 colour pads, 8 batteries, 1 speaker), hidden in rooms 13-17
 const SMON_PARTS = ['R', 'B', 'Y', 'G', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'BAT', 'SPK'];
-const ZONE4_FRAGS = ["LETTERS 1-2 OF SECONDARY PASSWORD FOUR: 'SW'.", "LETTERS 3-4 OF SECONDARY PASSWORD FOUR: 'OR'.",
-  "LETTERS 5-6 OF SECONDARY PASSWORD FOUR: 'DF'.", "LETTERS 7-8 OF SECONDARY PASSWORD FOUR: 'IS'.", "LETTER 9 OF SECONDARY PASSWORD FOUR: 'H'. (ONE WORD)"];
 
 const WorldManager = {
   rooms: {},
@@ -845,7 +844,7 @@ const WorldManager = {
       (rm.stairs && r === 15 && c >= rm.stairs.x / TS - 1 && c <= rm.stairs.x / TS + 2);
     if (type === 'fuse') {
       const low = rm.furniture.filter(f => f.floorY >= LEVEL_ROWS[1] * TS);
-      const plain = low.filter(f => !f.content || !['chess', 'clue', 'smon'].includes(f.content.type));
+      const plain = low.filter(f => !f.content || !['chess', 'clue', 'smon', 'pill'].includes(f.content.type));
       const f = pick(plain.length ? plain : low);
       if (!f) return this.setupLiftPuzzle(rm, 'gear');
       f.fuse = true;
@@ -888,7 +887,7 @@ const WorldManager = {
     }
     // the protected object should be worth the risk: move a valuable item into the zone
     const zoneF = rm.furniture.filter(f => inZone(d, f));
-    const valuable = f => f.content && ['chess', 'clue', 'time', 'smon'].includes(f.content.type);
+    const valuable = f => f.content && ['chess', 'clue', 'time', 'smon', 'pill'].includes(f.content.type);
     if (zoneF.length && !zoneF.some(valuable)) {
       const src = rm.furniture.find(f => !inZone(d, f) && valuable(f)) ;
       const dst = zoneF[0];
@@ -938,10 +937,10 @@ const WorldManager = {
     }
   },
   allLevelsSearchable(room) {
-    if (room.isFinal || room.n === 6 || room.n === 12 || room.n === 18) return true;     // single-deck stair rooms and the final lab
+    if (room.isFinal || room.n === 6 || room.n === 12 || room.n === 18 || room.n === 24) return true;     // single-deck stair rooms and the final lab
     return LEVEL_ROWS.every(r => room.furniture.some(f => f.floorY === r * TS));
   },
-  minFurniture(n) { if (n === 6 || n === 12 || n === 18) return 0; return n <= 5 ? 4 : (Z2_LAYOUTS[n] ? 3 : (n >= 13 && n <= 23 ? 2 : 1)); },
+  minFurniture(n) { if (n === 6 || n === 12 || n === 18 || n === 24) return 0; return n <= 5 ? 4 : (Z2_LAYOUTS[n] ? 3 : (n >= 13 && n <= 23 ? 2 : 1)); },
   /* ---------- zone 2 multi-lift rooms ---------- */
   // hide the six numbers: one per room 7-11 in its hardest spot, the sixth in a random room; a number may replace a bonus
   hideZone2Numbers() {
@@ -1017,8 +1016,8 @@ const WorldManager = {
 
     // zone 3: the SoundMON parts (4 colour pads, 8 batteries, 1 speaker) inside furniture of rooms 13-17
     this.hideSoundmonParts();
-    // zone 4 fragments
-    shuffle(ZONE4_FRAGS.map((t, i) => ({ t, i }))).forEach((fr, i) => { const f = R_[19 + i].furniture.find(f => !f.content); if (f) f.content = { type: 'clue', zone: 4, key: fr.i, item: 'DATA FRAGMENT', text: fr.t }; });
+    // zone 4: the 12 PillMan components (creator card, photos, hero, 4 power pills, 4 fruits) inside furniture of rooms 19-23
+    this.hideParts([19, 20, 21, 22, 23], PILL_PARTS, 'pill');
     // hints, time bonuses, nothing
     const free = [];
     for (let n = 1; n <= 31; n++) R_[n].furniture.forEach(f => { if (!f.content) free.push(f); });
@@ -1028,14 +1027,16 @@ const WorldManager = {
     for (const h of shuffle(HINTS.slice())) { if (k >= free.length) break; free[k++].content = { type: 'hint', text: h }; }
     while (k < free.length) free[k++].content = { type: 'nothing' };
   },
-  hideSoundmonParts() {
-    const R_ = this.rooms, rooms = shuffle([13, 14, 15, 16, 17]);
+  hideSoundmonParts() { this.hideParts([13, 14, 15, 16, 17], SMON_PARTS, 'smon'); },
+  // spread a zone's components over its rooms, one per piece of furniture (shared only if a room runs out)
+  hideParts(roomList, parts, type) {
+    const R_ = this.rooms, rooms = shuffle(roomList.slice());
     const pools = {}; rooms.forEach(n => pools[n] = shuffle(R_[n].furniture.filter(f => !f.content)));
-    shuffle(SMON_PARTS.slice()).forEach((part, i) => {
+    shuffle(parts.slice()).forEach((part, i) => {
       const n = rooms[i % rooms.length], f = pools[n].shift();
-      if (f) { f.content = { type: 'smon', parts: [part] }; return; }
-      const host = R_[n].furniture.find(f => f.content && f.content.type === 'smon') || R_[n].furniture[0];   // room ran out of furniture: share one
-      if (host && host.content && host.content.type === 'smon') host.content.parts.push(part); else if (host) host.content = { type: 'smon', parts: [part] };
+      if (f) { f.content = { type, parts: [part] }; return; }
+      const host = R_[n].furniture.find(f => f.content && f.content.type === type) || R_[n].furniture[0];   // room ran out of furniture: share one
+      if (host && host.content && host.content.type === type) host.content.parts.push(part); else if (host) host.content = { type, parts: [part] };
     });
   },
   genRoom(n, exits, stairs) {
@@ -1048,6 +1049,15 @@ const WorldManager = {
         terminal: null, detector: null, stairs: null, special: { kind: 'soundmon', x: 232, floorY: 240, w: 16 },
         solved: false, liftY: -999, noShaft: true, name: 'ROOM 18', seed: irnd(1, 1e9), visited: false, bg: null,
         pal: { bg: '#1c1430', panel: '#261c40', panelL: '#4a3a78', seam: '#120c22', accentD: '#160f2a', pipe: '#3a2c5a', pipeL: '#6a5aa0', tile: '#2a2040', tileL: '#5a4a8a', tileD: '#140c24', wall: '#100a1e', wallL: '#4a3a78', screen: '#0b3b2a', screenL: '#46e08a', stencil: '#4a3a78' } };
+    }
+    if (n === 24) {                                     // the PillMan game room: one deck, reached from lift A4
+      const T6 = [];
+      for (let r = 0; r < ROWS; r++) { const row = new Array(COLS).fill(0); row[0] = 1; row[COLS - 1] = (r >= 12 && r <= 14) ? 0 : 1; T6.push(row); }
+      for (let c = 1; c < COLS - 1; c++) T6[15][c] = 1;
+      return { n, zone, isFinal: false, isStart: false, isLab: false, hasL: false, hasR: true, exits, tiles: T6, pits: [], traps: [], furniture: [], robots: [],
+        terminal: null, detector: null, stairs: null, special: { kind: 'pillman', x: 232, floorY: 240, w: 16 },
+        solved: false, liftY: -999, noShaft: true, name: 'ROOM 24', seed: irnd(1, 1e9), visited: false, bg: null,
+        pal: { bg: '#120a22', panel: '#1e1236', panelL: '#5a3a8a', seam: '#0a0614', accentD: '#160c2a', pipe: '#3a2a5a', pipeL: '#6a5aa0', tile: '#2a1a48', tileL: '#ff3fa0', tileD: '#0e0820', wall: '#0a0614', wallL: '#5a3a8a', screen: '#000010', screenL: '#3a62ff', stencil: '#5a3a8a' } };
     }
     if (n === 6 || n === 12) {
       const T6 = [];
@@ -1183,7 +1193,7 @@ const WorldManager = {
     return {
       n, zone, isFinal, isStart: n === 1, isLab: false, hasL, hasR, exits, tiles: T, pits, traps, furniture, robots, terminal, layout: LAY,
       detector: null, stairs: st, special: spec, solved: false, liftY: isFinal ? 240 : STOPS[irnd(1, 3)],
-      pal: isFinal ? PALETTES[5] : (zone === 1 ? ZONE1_PAL : zone === 2 ? ZONE2_PAL : zone === 3 ? ZONE3_PAL : PALETTES[(zone - 1 + (n % 2)) % 5]),
+      pal: isFinal ? PALETTES[5] : (zone === 1 ? ZONE1_PAL : zone === 2 ? ZONE2_PAL : zone === 3 ? ZONE3_PAL : zone === 4 ? ZONE4_PAL : PALETTES[(zone - 1 + (n % 2)) % 5]),
       name: isFinal ? 'FINAL ROOM 31' : 'ROOM ' + n, seed: irnd(1, 1e9), visited: false, bg: null
     };
   },
@@ -1380,10 +1390,11 @@ const ZONE2_PAL = { bg: '#121a24', panel: '#1a2532', panelL: '#2c3e52', seam: '#
 const ZONE3_PAL = { bg: '#2a0e18', panel: '#3a1422', panelL: '#5a2034', seam: '#1a060e', accentD: '#4a1020', pipe: '#6a4a1a', pipeL: '#c8a040', tile: '#5a3a24', tileL: '#a8784a', tileD: '#2a1a0e', wall: '#2a1410', wallL: '#6a4020', screen: '#2a1a04', screenL: '#ffd070', stencil: '#c8a040' };
 const ZONE2_THEME = { 7: 'MAINFRAME HALL', 8: 'SERVER FARM', 9: 'TAPE LIBRARY', 10: 'TERMINAL POOL', 11: 'CONTROL CENTER', 12: 'PROTOCOL ROOM' };
 const ZONE3_THEME = { 13: 'CONSERVATORY', 14: 'JAZZ CLUB', 15: 'ROCK HALL', 16: 'RECORDING STUDIO', 17: 'HALL OF FAME' };
-// searchable furniture that fits each zone (zones 1, 4 and 5 keep the generic mix)
+// searchable furniture that fits each zone (zones 1 and 5 keep the generic mix)
 const ZONE_FURN = {
   2: ['TERMINAL', 'TERMINAL', 'MAINFRAME', 'MAINFRAME2', 'TAPEDRIVE', 'TAPEDRIVE', 'SERVERRACK', 'SERVERRACK', 'CABINET', 'DESK', 'COPIER', 'LOCKER', 'SAFE', 'CRATE', 'WATERCOOLER'],
-  3: ['PIANO', 'PIANO', 'JUKEBOX', 'JUKEBOX', 'AMP', 'AMP', 'DRUMS', 'RECORDCASE', 'RECORDCASE', 'BOOKSHELF', 'CABINET', 'SOFA', 'LOCKER', 'SAFE', 'PLANT']
+  3: ['PIANO', 'PIANO', 'JUKEBOX', 'JUKEBOX', 'AMP', 'AMP', 'DRUMS', 'RECORDCASE', 'RECORDCASE', 'BOOKSHELF', 'CABINET', 'SOFA', 'LOCKER', 'SAFE', 'PLANT'],
+  4: ['ARCADE', 'ARCADE', 'ARCADE', 'ARCADE', 'PINBALL', 'PINBALL', 'SODA', 'SODA', 'JUKEBOX', 'ARMCHAIR', 'ARMCHAIR', 'SOFA', 'VENDING', 'LOCKER', 'PLANT']
 };
 const zoneTubeBlock = room => {
   const xs = room.cabins ? room.cabins.map(c => c.x) : (room.noShaft ? [] : [SHAFT_X]);
@@ -1620,8 +1631,98 @@ function drawZone3Decor(g, room, Rn) {
   R(0, 0, W, ROOM_H, 'rgba(14,4,8,0.25)', g);
 }
 
-/* ----- animation for zones 2 and 3 (called from GameEngine.drawDecor) ----- */
+/* ----- zone 4: the game rooms (arcade cabinets, pinball, neon, carpet) ----- */
+const ZONE4_PAL = { bg: '#140c26', panel: '#1e1236', panelL: '#3a2a5a', seam: '#0a0614', accentD: '#2a1040', pipe: '#3a2a5a', pipeL: '#6a5aa0', tile: '#3a2a5a', tileL: '#8a6ac8', tileD: '#1a1030', wall: '#120a22', wallL: '#5a3a8a', screen: '#000010', screenL: '#3a62ff', stencil: '#5a3a8a' };
+const ZONE4_THEME = { 19: 'PINBALL ALLEY', 20: 'VIDEO ARCADE', 21: 'SNACK LOUNGE', 22: 'HIGH SCORE HALL', 23: 'RETRO CORNER', 24: 'GAME ROOM' };
+function drawZone4Decor(g, room, Rn) {
+  const theme = ZONE4_THEME[room.n] || 'VIDEO ARCADE', D = room.decor = { theme: 'arcade', trims: [], neons: [], boards: [] };
+  const ri = (a, b) => Math.floor(a + Rn() * (b - a + 1));
+  const blocked = zoneTubeBlock(room);
+  const disc = (cx, cy, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
+  // dark violet wall, slim panels, a neon tube along the top of every level and a low skirting
+  R(0, 0, W, ROOM_H, '#140c26', g);
+  for (let x = 16; x < W - 16; x += 32) { R(x, 0, 1, ROOM_H, '#1c1234', g); R(x + 1, 0, 1, ROOM_H, '#0e081c', g); }
+  Z1_BANDS.forEach(([y0, y1], i) => {
+    const col = i % 2 ? '#30c8ff' : '#ff3fa0';
+    R(16, y0 + 4, W - 32, 1, '#2a1a40', g); D.trims.push({ y: y0 + 3, col });
+    R(16, y1 - 10, W - 32, 10, '#0e081c', g); R(16, y1 - 10, W - 32, 1, '#3a2a5a', g);
+    for (let x = 18; x < W - 18; x += 8) R(x, y1 - 6, 4, 2, (x / 8) % 2 ? '#1e1236' : '#180e2c', g);
+  });
+  // wall pieces: neon signs, framed game posters, score boards (no text), at most one per level
+  const neon = (x, y0) => {
+    const y = y0 + 12, shape = ['star', 'bolt', 'stick', 'planet', 'rocket'][ri(0, 4)], col = ['#ff3fa0', '#30c8ff', '#ffe040', '#3fd04e', '#a35cff'][ri(0, 4)];
+    R(x, y, 28, 26, '#0c0618', g); outline(x, y, 28, 26, '#2a1a40', g);
+    D.neons.push({ x: x + 14, y: y + 13, shape, col, p: Rn() * 9 });
+  };
+  const poster = (x, y0) => {
+    const y = y0 + 10, h = 30, kind = ['space', 'racer', 'paddle', 'maze'][ri(0, 3)];
+    R(x - 2, y - 2, 30, h + 4, '#c8c8d8', g); R(x - 1, y - 1, 28, h + 2, '#3a3a48', g);
+    const bg = { space: '#0a0a2a', racer: '#1a3a1a', paddle: '#101010', maze: '#000000' }[kind];
+    R(x, y, 26, h, bg, g);
+    if (kind === 'space') {                               // rocket over a ringed planet
+      for (let k = 0; k < 10; k++) R(x + ri(1, 24), y + ri(1, h - 2), 1, 1, '#ffffff', g);
+      disc(x + 18, y + 20, 5, '#e08a30'); R(x + 10, y + 20, 17, 1, '#ffd890', g);
+      R(x + 7, y + 6, 3, 10, '#e8e8f0', g); R(x + 8, y + 4, 1, 2, '#ff3040', g); R(x + 6, y + 14, 1, 3, '#ff3040', g); R(x + 10, y + 14, 1, 3, '#ff3040', g); R(x + 8, y + 16, 1, 3, '#ffd040', g);
+    } else if (kind === 'racer') {                        // racing car on a striped road
+      R(x + 9, y, 8, h, '#3a3a3a', g); for (let k = 0; k < 4; k++) R(x + 12, y + 2 + k * 8, 2, 4, '#ffffff', g);
+      R(x + 10, y + 16, 6, 9, '#e02020', g); R(x + 9, y + 17, 1, 3, '#111', g); R(x + 16, y + 17, 1, 3, '#111', g); R(x + 9, y + 22, 1, 3, '#111', g); R(x + 16, y + 22, 1, 3, '#111', g); R(x + 11, y + 18, 4, 2, '#9fd0ff', g);
+    } else if (kind === 'paddle') {                       // bat-and-ball court
+      R(x + 3, y + 6, 2, 8, '#ffffff', g); R(x + 21, y + 14, 2, 8, '#ffffff', g); R(x + 14, y + 11, 2, 2, '#ffffff', g);
+      for (let k = 0; k < 7; k++) R(x + 12, y + 2 + k * 4, 1, 2, '#8a8a8a', g);
+    } else {                                              // a corner of the PillMan maze
+      outline(x + 2, y + 2, 22, h - 4, '#3a62ff', g); outline(x + 7, y + 8, 6, 6, '#3a62ff', g); outline(x + 15, y + 17, 6, 6, '#3a62ff', g);
+      for (let k = 0; k < 4; k++) R(x + 5 + k * 5, y + 5, 1, 1, '#ffd8c8', g);
+      drawPillHero(x + 18, y + 10, 1, 2, g);
+    }
+  };
+  const board = (x, y0) => {                              // score board: coloured bars, the top row blinks
+    const y = y0 + 10;
+    R(x, y, 34, 30, '#05040c', g); outline(x, y, 34, 30, '#5a3a8a', g);
+    for (let k = 0; k < 5; k++) { const len = 26 - k * 4 - ri(0, 2); R(x + 4, y + 4 + k * 5, len, 2, ['#ffe040', '#ff3fa0', '#30c8ff', '#3fd04e', '#a35cff'][k], g); }
+    D.boards.push({ x: x + 4, y: y + 4, w: 24 });
+  };
+  const SETS = {
+    'PINBALL ALLEY': { neon: 2, poster: 1 }, 'VIDEO ARCADE': { poster: 2, neon: 1, board: 1 }, 'SNACK LOUNGE': { neon: 2, poster: 1 },
+    'HIGH SCORE HALL': { board: 3, neon: 1 }, 'RETRO CORNER': { poster: 3, neon: 1 }
+  }[theme] || { neon: 1, poster: 1 };
+  const kinds = Object.keys(SETS), total = kinds.reduce((s, k) => s + SETS[k], 0);
+  const choose = () => { let v = Rn() * total; for (const k of kinds) { v -= SETS[k]; if (v < 0) return k; } return kinds[0]; };
+  const WID = { neon: 28, poster: 30, board: 34 };
+  const busy = zoneDecorBusy(room);
+  for (const [y0, y1] of Z1_BANDS) {
+    if (Rn() < 0.25) continue;
+    const kind = choose(), w = WID[kind], x0 = y0 === 0 ? 112 : y0 === 192 ? 46 : 24, x1 = (y0 === 192 ? W - 48 : W - 20) - w;
+    for (let a = 0; a < 30; a++) {
+      const x = ri(x0, x1);
+      if (blocked(x, x + w) || busy(x, x + w, y1)) continue;
+      if (kind === 'neon') neon(x, y0); else if (kind === 'poster') poster(x + 2, y0); else board(x, y0);
+      break;
+    }
+  }
+  R(0, 0, W, ROOM_H, 'rgba(8,4,16,0.25)', g);             // push the backdrop back so searchable furniture stands out
+}
+// animated neon for zone 4 (called from drawZoneDecorLive)
+function drawZone4Live(D, t) {
+  for (const tr of D.trims) {
+    const a = 0.85 + 0.15 * Math.sin(t * 2 + tr.y);
+    ctx.globalAlpha = a; R(16, tr.y, W - 32, 1, tr.col); ctx.globalAlpha = 0.12 * a; R(16, tr.y - 2, W - 32, 5, tr.col); ctx.globalAlpha = 1;
+  }
+  for (const n of D.neons) {
+    const on = !(Math.sin(t * 1.3 + n.p) > 0.92 && Math.floor(t * 20) % 2), col = on ? n.col : '#2a1a40', x = n.x, y = n.y;
+    const L = (x0, y0, x1, y1) => pxLine({ x: x0, y: y0 }, { x: x1, y: y1 }, col, 1);
+    if (n.shape === 'star') { for (let k = 0; k < 5; k++) { const a0 = -Math.PI / 2 + k * Math.PI * 4 / 5, a1 = a0 + Math.PI * 4 / 5; L(x + Math.cos(a0) * 9, y + Math.sin(a0) * 9, x + Math.cos(a1) * 9, y + Math.sin(a1) * 9); } }
+    else if (n.shape === 'bolt') { L(x + 3, y - 10, x - 4, y + 1); L(x - 4, y + 1, x + 3, y + 1); L(x + 3, y + 1, x - 3, y + 10); }
+    else if (n.shape === 'stick') { L(x - 8, y + 8, x + 8, y + 8); L(x - 8, y + 8, x - 8, y + 4); L(x + 8, y + 8, x + 8, y + 4); L(x - 8, y + 4, x + 8, y + 4); L(x, y + 4, x - 3, y - 6); R(x - 6, y - 10, 5, 5, col); }
+    else if (n.shape === 'planet') { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; R(Math.round(x + Math.cos(a) * 6), Math.round(y + Math.sin(a) * 6), 1, 1, col); } L(x - 11, y + 3, x + 11, y - 3); }
+    else { L(x, y - 10, x + 4, y - 3); L(x, y - 10, x - 4, y - 3); L(x - 4, y - 3, x - 4, y + 6); L(x + 4, y - 3, x + 4, y + 6); L(x - 4, y + 6, x + 4, y + 6); L(x - 4, y + 6, x - 7, y + 10); L(x + 4, y + 6, x + 7, y + 10); }
+    if (on) { ctx.globalAlpha = 0.1; R(x - 13, y - 12, 26, 24, n.col); ctx.globalAlpha = 1; }
+  }
+  for (const b of D.boards) if (Math.floor(t * 2) % 2) R(b.x, b.y, b.w, 2, '#ffffff');
+}
+
+/* ----- animation for zones 2, 3 and 4 (called from GameEngine.drawDecor) ----- */
 function drawZoneDecorLive(D, t) {
+  if (D.theme === 'arcade') return drawZone4Live(D, t);
   if (D.theme === 'lab') {
     for (const l of D.leds) R(l.x, l.y, 2, 2, Math.sin(t * l.s + l.p) > 0.2 ? l.c : '#1a1e24');
     D.reels.forEach((r, i) => drawReel(r.x, r.y, r.r, t * (2 + (i % 3)) * r.d * (Math.sin(t * 0.4 + i) > -0.3 ? 1 : 0)));
@@ -1722,6 +1823,7 @@ function renderRoomBG(room) {
   room.modern = null;
   if (room.n === 6) return renderChessHall(room);
   if (room.n === 18) return renderSoundLab(room);
+  if (room.n === 24) return renderArcadeHall(room);
   const c = document.createElement('canvas'); c.width = W; c.height = ROOM_H;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const Rn = mulberry32(room.seed);
@@ -1729,7 +1831,7 @@ function renderRoomBG(room) {
   const P = room.pal, T = room.tiles;
   const sol = (cc, rr) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && T[rr][cc] === 1;
   R(0, 0, W, ROOM_H, P.bg, g);
-  if (room.zone === 1) drawZone1Decor(g, room, Rn); else if (room.zone === 2) drawZone2Decor(g, room, Rn); else if (room.zone === 3) drawZone3Decor(g, room, Rn); else {
+  if (room.zone === 1) drawZone1Decor(g, room, Rn); else if (room.zone === 2) drawZone2Decor(g, room, Rn); else if (room.zone === 3) drawZone3Decor(g, room, Rn); else if (room.zone === 4) drawZone4Decor(g, room, Rn); else {
   // wall panels
   for (let y = 0; y < ROOM_H; y += 32) for (let x = 16; x < W - 16; x += 48) {
     const v = Rn();
@@ -1815,7 +1917,7 @@ function renderRoomBG(room) {
       drawText('PROF. CORASSA', W - 20, 206, '#a33', 1, 'right', g);
     } else { R(W - 10, 184, 8, 3, '#1f6', g); drawText('EXIT', W - 20, 196, '#2c6', 1, 'right', g); }
   }
-  if (room.zone !== 2 && room.zone !== 3) drawText(room.name, 22, 6, P.stencil, 2, 'left', g);
+  if (room.zone < 2 || room.zone > 4) drawText(room.name, 22, 6, P.stencil, 2, 'left', g);
   return c;
 }
 
@@ -1938,12 +2040,46 @@ function drawFurniture(f, t) {
       if (!f.searched) for (let k = 0; k < 2; k++) R(x + 14 + k * 2, top - 1 - Math.floor(((t * 8 + k * 3) % 6)), 1, 1, '#bfb');
       break;
     }
-    case 'ARCADE': {
-      R(x + 1, top, 14, h, '#2a1a5a'); R(x + 1, top, 14, 2, '#ff40c0'); R(x + 1, top + 2, 1, h - 2, '#5a3aa8'); R(x + 14, top + 2, 1, h - 2, '#12082a');
-      R(x + 3, top + 4, 10, 9, '#000'); const fr = Math.floor(t * 4);
-      R(x + 4 + (fr % 7), top + 6, 2, 2, '#ff3'); R(x + 4 + ((fr + 3) % 8), top + 10, 1, 1, '#f44'); R(x + 10 - (fr % 5), top + 8, 1, 1, '#4ff');
-      R(x + 2, top + 15, 12, 3, '#5a3aa8'); R(x + 4, top + 14, 2, 2, '#f33'); R(x + 9, top + 15, 2, 1, '#ff3'); R(x + 11, top + 15, 2, 1, '#3cf');
-      R(x + 6, top + 22, 4, 2, '#ffd34a');
+    case 'ARCADE': {                                   // generic upright cabinet: body colour and attract screen vary
+      const kind = f.seed % 3, body = ['#2a1a5a', '#5a1a2a', '#1a4a3a', '#1a2a5a'][f.seed % 4], trim = ['#ff40c0', '#30c8ff', '#ffe040', '#3fd04e'][(f.seed >> 2) % 4];
+      R(x + 1, top, 14, h, body); R(x + 1, top, 14, 2, trim); R(x + 1, top + 2, 1, h - 2, '#ffffff22'); R(x + 14, top + 2, 1, h - 2, '#00000066');
+      R(x + 3, top + 3, 10, 2, '#0a0a12'); R(x + 4, top + 3, 8, 1, trim);                                   // marquee
+      R(x + 3, top + 6, 10, 9, '#000'); const fr = Math.floor(t * 4);
+      if (!f.searched) {
+        if (kind === 0) { outline(x + 4, top + 7, 8, 7, '#3a62ff'); R(x + 5 + (fr % 5), top + 8, 2, 1, '#e8303c'); R(x + 10 - (fr % 4), top + 12, 1, 1, '#a35cff'); }
+        else if (kind === 1) { for (let k = 0; k < 3; k++) R(x + 4 + k * 3, top + 7 + (fr % 2), 2, 1, '#3fd04e'); R(x + 5 + (fr % 6), top + 13, 3, 1, '#ffffff'); R(x + 6 + (fr % 6), top + 10 - (fr % 3), 1, 1, '#ffe040'); }
+        else { R(x + 6, top + 6, 4, 9, '#3a3a3a'); R(x + 8, top + 6 + (fr % 3) * 3, 1, 2, '#ffffff'); R(x + 7, top + 12, 2, 2, '#e02020'); }
+      }
+      R(x + 2, top + 16, 12, 3, '#3a3a48'); R(x + 4, top + 15, 2, 2, '#f33'); R(x + 9, top + 17, 2, 1, '#ff3'); R(x + 11, top + 17, 2, 1, '#3cf');
+      R(x + 5, top + 22, 6, 3, '#14141c'); R(x + 7, top + 23, 2, 1, '#ffd34a');
+      break;
+    }
+    case 'PINBALL': {                                  // side view: backbox at the rear, sloping playfield, legs
+      const fr = Math.floor(t * 6);
+      R(x + 2, top + 16, 2, h - 16, '#8a8a9a'); R(x + 28, top + 18, 2, h - 18, '#8a8a9a'); R(x + 1, y - 1, 4, 1, '#5a5a6a'); R(x + 27, y - 1, 4, 1, '#5a5a6a');
+      R(x + 1, top, 10, 15, '#2a1a4a'); R(x + 1, top, 10, 1, '#ff3fa0'); R(x + 2, top + 2, 8, 9, '#0a0618');
+      for (let k = 0; k < 4; k++) R(x + 3 + k * 2, top + 4 + (k % 2) * 3, 1, 2, f.searched ? '#2a1a40' : ['#ff3fa0', '#ffe040', '#30c8ff', '#3fd04e'][(fr + k) % 4]);
+      for (let k = 0; k < 20; k++) R(x + 10 + k, top + 11 + Math.floor(k / 7), 1, 6, '#4a2a7a');           // cabinet, front end lower
+      for (let k = 0; k < 20; k++) R(x + 10 + k, top + 10 + Math.floor(k / 7), 1, 1, '#c8d8ff');
+      R(x + 13, top + 12, 2, 1, '#e83030'); R(x + 18, top + 13, 2, 1, '#ffe040'); R(x + 23, top + 14, 2, 1, '#30c8ff');
+      if (!f.searched) { const bx = x + 12 + (Math.floor(t * 9) % 16); R(bx, top + 10 + Math.floor((bx - x - 10) / 7) - 1, 1, 1, '#ffffff'); }
+      R(x + 29, top + 15, 2, 2, '#e8e8f0');
+      break;
+    }
+    case 'SODA': {                                     // soda machine with lit bottle selection
+      R(x + 1, top, 14, h, '#1a5ab8'); R(x + 1, top, 14, 1, '#8ac0ff'); R(x + 14, top, 1, h, '#0a2a5a');
+      R(x + 2, top + 2, 8, 17, f.searched ? '#2a3a5a' : '#cfe8ff');
+      for (let k = 0; k < 6; k++) { const bx = x + 3 + (k % 3) * 2, by = top + 4 + Math.floor(k / 3) * 7; R(bx, by, 1, 5, ['#e83030', '#3fd04e', '#ff9a30'][k % 3]); R(bx, by - 1, 1, 1, '#5a5a6a'); }
+      R(x + 11, top + 3, 2, 10, '#0a1a3a'); for (let k = 0; k < 4; k++) R(x + 11, top + 4 + k * 2, 2, 1, '#e8e8f0');
+      R(x + 11, top + 15, 2, 3, '#14141c'); R(x + 3, top + 22, 10, 5, '#0a1a3a'); R(x + 4, top + 23, 8, 1, '#3a4a6a');
+      if (!f.searched && Math.floor(t * 1.5 + f.seed) % 2) R(x + 11, top + 14, 2, 1, '#3fd04e');
+      break;
+    }
+    case 'ARMCHAIR': {
+      R(x + 1, top + 2, 4, h - 4, '#c8642a'); R(x + 1, top + 2, 4, 1, '#f0a060');                       // backrest
+      R(x + 2, top + 8, 13, 5, '#d8743a'); R(x + 2, top + 8, 13, 1, '#f0a060');                         // seat
+      R(x + 12, top + 5, 3, 8, '#b85420'); R(x + 12, top + 5, 3, 1, '#f0a060');                         // arm
+      R(x + 2, top + 13, 2, 3, '#3a2010'); R(x + 13, top + 13, 2, 3, '#3a2010');
       break;
     }
     case 'SERVERRACK': {
@@ -3363,6 +3499,556 @@ function renderSoundLab(room) {
   return cv;
 }
 
+/* ------------------------------ PILLMAN (ROOM 24): original maze-chase arcade game ------------------------------ */
+// Original design (homage to the golden-age maze games, not a copy): own maze, own capsule hero, own chaser robots,
+// own sounds. 23 x 25 tiles of 10 px. '#' wall, '.' dot, 'o' power pill, '-' chaser-house door, ' ' empty path.
+const PM_MAZE = [
+  '#######################',
+  '#o...................o#',
+  '#.#####.#######.#####.#',
+  '#.#####.#######.#####.#',
+  '#.....................#',
+  '#.###.###.###.###.###.#',
+  '#.###.###.###.###.###.#',
+  '#.....................#',
+  '###.###.#######.###.###',
+  '###.###.........###.###',
+  '###.###.###-###.###.###',
+  '###.....#     #.....###',
+  '   .###.#     #.###.   ',
+  '###.....#######.....###',
+  '###.###.........###.###',
+  '###.###.###.###.###.###',
+  '#.....................#',
+  '#.###.#####.#####.###.#',
+  '#.###.#####.#####.###.#',
+  '#o...................o#',
+  '###.###.#######.###.###',
+  '#.....................#',
+  '#.#######.###.#######.#',
+  '#.....................#',
+  '#######################'
+];
+const PM_T = 10, PM_C = 23, PM_R = 25, PM_OX = 125, PM_OY = 24;
+const PM_DX = [0, -1, 0, 1], PM_DY = [-1, 0, 1, 0];          // 0 up, 1 left, 2 down, 3 right
+const PM_TUNNEL_ROW = 12, PM_HOME = { c: 11, r: 21 }, PM_DOOR_OUT = { c: 11, r: 9 }, PM_FRUIT_AT = { c: 11, r: 14 };
+// the 12 components hidden in rooms 19-23: everything the cabinet needs to boot
+const PILL_PARTS = ['CARD', 'PHOTO', 'PIZZA', 'HERO', 'PR', 'PB', 'PK', 'PW', 'CHERRY', 'BANANA', 'STRAWBERRY', 'APPLE'];
+const PILL_PART_INFO = {
+  CARD: ['CREATOR CARD', "THE CREATOR'S CARD: 'THE ARCADE INVENTOR'"],
+  PHOTO: ['SCREEN PHOTO', 'A PHOTO OF THE PILLMAN SCREEN'],
+  PIZZA: ['PIZZA PHOTO', 'A PHOTO OF A PIZZA WITH ONE SLICE MISSING (THE IDEA BEHIND IT ALL)'],
+  HERO: ['PILLMAN HERO', 'THE PILLMAN HERO, THE PILL-EATER'],
+  PR: ['RED PILL', 'THE RED POWER PILL'], PB: ['BLUE PILL', 'THE BLUE POWER PILL'],
+  PK: ['BLACK PILL', 'THE BLACK POWER PILL'], PW: ['WHITE PILL', 'THE WHITE POWER PILL'],
+  CHERRY: ['CHERRY', 'THE CHERRY'], BANANA: ['BANANA', 'THE BANANA'], STRAWBERRY: ['STRAWBERRY', 'THE STRAWBERRY'], APPLE: ['APPLE', 'THE APPLE']
+};
+const PM_PILL_COL = { PR: ['#ff3040', '#ff9aa0'], PB: ['#3a6aff', '#a8c4ff'], PK: ['#101014', '#8a8aa0'], PW: ['#f4f4f4', '#ffffff'] };
+// power pills in the four corners, one colour each; bonus fruits with their points
+const PM_PILLS = [{ c: 1, r: 1, id: 'PR' }, { c: 21, r: 1, id: 'PB' }, { c: 1, r: 19, id: 'PK' }, { c: 21, r: 19, id: 'PW' }];
+const PM_FRUITS = [{ id: 'CHERRY', at: 50, pts: 100 }, { id: 'STRAWBERRY', at: 110, pts: 300 }, { id: 'BANANA', at: 170, pts: 500 }, { id: 'APPLE', at: 230, pts: 700 }];
+// four chaser robots, each with its own hunting rule (see PillMan.target)
+const PM_BOTS = [
+  { name: 'VOLT', col: '#ff5ad0', lit: '#ffc0f0', corner: { c: 22, r: -3 }, rule: 'hunter' },
+  { name: 'VENOM', col: '#3fd04e', lit: '#b0ffb8', corner: { c: 0, r: -3 }, rule: 'ambush' },
+  { name: 'CHROME', col: '#c4ccd8', lit: '#ffffff', corner: { c: 22, r: 27 }, rule: 'prowler' },
+  { name: 'RUST', col: '#c06a34', lit: '#ffb890', corner: { c: 0, r: 27 }, rule: 'guard' }
+];
+const PM_SPEED = { hero: 6.6, bot: 6.1, fright: 3.6, tunnel: 3.2, eyes: 13, house: 3.5 };   // tiles per second
+const PM_MODES = [['scatter', 7], ['chase', 20], ['scatter', 7], ['chase', 20], ['scatter', 5], ['chase', 1e9]];
+const PM_FRIGHT = 6, PM_LIVES = 3;
+// level 2 (optional, after KEY FOUR): faster, sharper chasers; VOLT (the pink one) fires short rays once 3 power pills are eaten.
+// Beating it adds one hour to the mission clock, then the cabinet takes no more games.
+const PM_L2 = { bot: 7.0, fright: 4.0, tunnel: 3.6, frightTime: 3.5, modes: [['scatter', 4], ['chase', 30], ['scatter', 3], ['chase', 1e9]], prowl: 11, rayPills: 3, rayLen: 4, bonus: 3600 };
+
+const PillMan = {
+  mode: 'idle', free: false, msg: null, hi: 0, t: 0, flash: 0, wallsCv: null, cells: null, level: 1, bonusDone: false, ray: null, rayCd: 0, pillsEaten: 0,
+  resetAll() { this.mode = 'idle'; this.free = false; this.msg = null; this.level = 1; this.bonusDone = false; },
+  missing() { return PILL_PARTS.length - GameEngine.pillParts.length; },
+  ready() { return this.free || this.missing() <= 0; },
+  has(id) { return this.free || GameEngine.pillParts.includes(id); },
+  say(text, c) { this.msg = { text, c: c || '#ffe040' }; },
+  open() {
+    GameEngine.state = 'PILLMAN_VIEW'; AudioManager.termOn();
+    if (this.bonusDone) { this.mode = 'locked'; this.say('NO MORE GAMES: YOU BEAT LEVEL 2. GO TO ZONE 5 TO CONTINUE.', '#8affa0'); this.newBoard(); return; }
+    if (!this.ready()) { this.mode = 'off'; this.say('OUT OF ORDER - ' + this.missing() + ' PARTS MISSING. SEARCH ROOMS 19 TO 23.', '#ff9ad8'); }
+    else { this.mode = 'idle'; this.say(GameEngine.room.solved ? 'KEY FOUR ISSUED. PRESS START FOR LEVEL 2: BEAT IT TO WIN ONE EXTRA HOUR!' : 'ALL PARTS INSTALLED. CLEAR THE MAZE TO WIN. PRESS START!', '#ffe040'); }
+    this.newBoard();
+  },
+  close() { this.mode = this.bonusDone ? 'locked' : this.ready() ? 'idle' : 'off'; GameEngine.state = 'PLAYING'; AudioManager.click(); },
+  /* ---------- board ---------- */
+  newBoard() {
+    this.cells = PM_MAZE.map(row => row.split(''));
+    this.dots = 0; for (const row of this.cells) for (const ch of row) if (ch === '.' || ch === 'o') this.dots++;
+    this.eaten = 0; this.score = 0; this.lives = PM_LIVES; this.pillsEaten = 0; this.fruitsShown = 0; this.fruit = null; this.fruitsEaten = [];
+    this.resetActors();
+  },
+  resetActors() {
+    this.hero = { c: PM_HOME.c, r: PM_HOME.r, p: 0, dir: -1, face: 1, want: 1, gap: 0 };
+    this.bots = PM_BOTS.map((B, i) => ({
+      i, B, state: i === 0 ? 'active' : 'house', c: PM_DOOR_OUT.c, r: PM_DOOR_OUT.r, p: 0, dir: 1, fright: false,
+      x: i === 0 ? PM_DOOR_OUT.c * PM_T + 5 : (9 + i) * PM_T + 5, y: i === 0 ? PM_DOOR_OUT.r * PM_T + 5 : 12 * PM_T, release: [0, 1, 6, 12][i], bob: i
+    }));
+    this.playT = 0; this.modeIx = 0; this.modeT = this.modes()[0][1]; this.ray = null; this.rayCd = 2; this.frightT = 0; this.combo = 0; this.sirenT = 0; this.pops = [];
+  },
+  wall(c, r) { if (r < 0 || r >= PM_R) return true; c = ((c % PM_C) + PM_C) % PM_C; const ch = this.cells[r][c]; return ch === '#' || ch === '-'; },
+  wrap(c) { return ((c % PM_C) + PM_C) % PM_C; },
+  pos(e) { return { x: (e.c + PM_DX[e.dir < 0 ? 0 : e.dir] * (e.dir < 0 ? 0 : e.p)) * PM_T + 5, y: (e.r + PM_DY[e.dir < 0 ? 0 : e.dir] * (e.dir < 0 ? 0 : e.p)) * PM_T + 5 }; },
+  /* ---------- game flow ---------- */
+  modes() { return this.level === 2 ? PM_L2.modes : PM_MODES; },
+  start() {
+    this.level = GameEngine.room.solved ? 2 : 1;
+    this.newBoard(); this.mode = 'ready'; this.t = 4.2; this.say(this.level === 2 ? 'LEVEL 2 - THE CHASERS ARE FASTER. WATCH OUT FOR VOLT\'S RAYS!' : 'GET READY!', this.level === 2 ? '#ff9ad8' : '#ffe040');
+    this.jingle();
+  },
+  update(dt) {
+    if (Input.wasPressed('Escape', 'KeyE', 'KeyI')) { this.close(); return; }
+    dt = Math.min(dt, 1 / 30);
+    if (this.flash > 0) this.flash -= dt;
+    for (const p of this.pops) p.t -= dt; this.pops = this.pops.filter(p => p.t > 0);
+    // remember the latest direction asked for (arcade style: the hero turns as soon as it can)
+    const dirKeys = [['ArrowUp', 'KeyW'], ['ArrowLeft', 'KeyA'], ['ArrowDown', 'KeyS'], ['ArrowRight', 'KeyD']];
+    const held = [0, 1, 2, 3].filter(d => Input.isDown(...dirKeys[d]));
+    for (let d = 0; d < 4; d++) if (Input.wasPressed(...dirKeys[d])) this.hero.want = d;
+    if (held.length === 1) this.hero.want = held[0];
+    switch (this.mode) {
+      case 'off': case 'locked': return;
+      case 'idle': if (Input.wasPressed('Enter', 'Space')) this.start(); return;
+      case 'ready': this.t -= dt; if (this.t <= 0) { this.mode = 'play'; this.say(this.level === 2 ? 'LEVEL 2: CLEAR IT FOR +1 HOUR. AFTER 3 POWER PILLS, VOLT FIRES RAYS!' : 'CLEAR EVERY DOT. EAT A POWER PILL TO TURN THE TABLES!', '#9fd0ff'); } return;
+      case 'freeze': this.t -= dt; if (this.t <= 0) this.mode = 'play'; return;
+      case 'dying': this.t -= dt; if (this.t <= 0) this.afterDeath(); return;
+      case 'clear': this.t -= dt; if (Math.floor(this.t * 4) !== Math.floor((this.t + dt) * 4)) this.flash = 0.12; if (this.t <= 0) this.win(); return;
+      case 'over': this.t -= dt; if (this.t <= 0) { this.mode = 'idle'; this.newBoard(); this.say('INSERT A NEW COIN: PRESS START TO TRY AGAIN.', '#ffe040'); } return;
+      case 'play': this.step(dt); return;
+    }
+  },
+  step(dt) {
+    this.playT += dt;
+    // scatter / chase rhythm (paused while the chasers are frightened)
+    if (this.frightT > 0) { this.frightT -= dt; if (this.frightT <= 0) { this.bots.forEach(b => b.fright = false); this.combo = 0; } }
+    else { const M = this.modes(); this.modeT -= dt; if (this.modeT <= 0 && this.modeIx < M.length - 1) { this.modeIx++; this.modeT = M[this.modeIx][1]; this.reverseAll(); } }
+    // hero
+    const h = this.hero;
+    if (h.dir >= 0 && h.want === (h.dir + 2) % 4 && h.p > 0) { h.c = this.wrap(h.c + PM_DX[h.dir]); h.r += PM_DY[h.dir]; h.dir = h.want; h.p = 1 - h.p; h.face = h.dir; }
+    this.advance(h, PM_SPEED.hero * (h.r === PM_TUNNEL_ROW && (h.c < 3 || h.c > 19) ? 0.85 : 1) * dt, e => this.heroTurn(e), e => this.heroTile(e));
+    h.gap = h.dir >= 0 ? Math.abs(Math.sin(this.playT * 14)) * 3.4 : 1;
+    if (this.mode !== 'play') return;
+    // chasers
+    for (const b of this.bots) this.botStep(b, dt);
+    if (this.level === 2) { this.updateRay(dt); if (this.mode !== 'play') return; }
+    // fruit timer
+    if (this.fruit) { this.fruit.t -= dt; if (this.fruit.t <= 0) this.fruit = null; }
+    this.collide();
+    // background siren
+    this.sirenT -= dt;
+    if (this.sirenT <= 0 && this.mode === 'play') {
+      if (this.frightT > 0) { this.sirenT = 0.22; AudioManager.tone('square', 300, 170, 0.18, 0.025); }
+      else { this.sirenT = 0.42; const k = this.eaten / this.dots; AudioManager.tone('triangle', 190 + k * 120, 260 + k * 160, 0.36, 0.03); }
+    }
+  },
+  advance(e, d, turn, onTile) {
+    let guard = 8;
+    while (d > 0 && guard-- > 0) {
+      if (e.dir < 0) { turn(e); if (e.dir < 0) return; }
+      const rem = 1 - e.p;
+      if (d < rem) { e.p += d; return; }
+      d -= rem; e.p = 0; e.c = this.wrap(e.c + PM_DX[e.dir]); e.r += PM_DY[e.dir];
+      if (onTile) onTile(e); if (this.mode !== 'play') return;
+      turn(e);
+    }
+  },
+  heroTurn(h) {
+    if (h.want >= 0 && !this.wall(h.c + PM_DX[h.want], h.r + PM_DY[h.want])) h.dir = h.want;
+    else if (h.dir >= 0 && this.wall(h.c + PM_DX[h.dir], h.r + PM_DY[h.dir])) h.dir = -1;
+    if (h.dir >= 0) h.face = h.dir;
+  },
+  heroTile(h) {
+    const ch = this.cells[h.r][h.c];
+    if (ch === '.') { this.cells[h.r][h.c] = ' '; this.score += 10; this.ate(); this.dotK = !this.dotK; AudioManager.tone('square', this.dotK ? 620 : 470, this.dotK ? 480 : 360, 0.055, 0.045); }
+    else if (ch === 'o') {
+      this.cells[h.r][h.c] = ' '; this.score += 50; this.ate();
+      this.frightT = this.level === 2 ? PM_L2.frightTime : PM_FRIGHT; this.combo = 0; this.pillsEaten++;
+      if (this.level === 2 && this.pillsEaten === PM_L2.rayPills) this.pops.push({ x: 115, y: 140, s: 'VOLT RAYS ON!', t: 2.2, c: '#ff5ad0' });
+      for (const b of this.bots) if (b.state !== 'eaten') b.fright = true;
+      this.reverseAll();
+      AudioManager.tone('sawtooth', 160, 640, 0.35, 0.07); AudioManager.tone('square', 640, 160, 0.35, 0.04, 0.1);
+    }
+    if (this.fruit && h.c === PM_FRUIT_AT.c && h.r === PM_FRUIT_AT.r) {
+      this.score += this.fruit.pts; this.fruitsEaten.push(this.fruit.id); this.pops.push({ x: h.c * PM_T + 5, y: h.r * PM_T + 5, s: String(this.fruit.pts), t: 1.6, c: '#ff9ad8' }); this.fruit = null;
+      [880, 1175, 1568, 1175, 1760].forEach((f, i) => AudioManager.tone('square', f, f, 0.06, 0.05, i * 0.05));
+    }
+  },
+  ate() {
+    this.eaten++;
+    const F = PM_FRUITS[this.fruitsShown];
+    if (F && this.eaten >= F.at) { this.fruitsShown++; if (this.has(F.id)) this.fruit = { id: F.id, pts: F.pts, t: 9.5 }; }
+    if (this.eaten >= this.dots) { this.mode = 'clear'; this.t = 2.6; this.fruit = null; this.say('MAZE CLEARED!', '#8affa0'); AudioManager.puzzleDone(); }
+  },
+  reverseAll() { for (const b of this.bots) if (b.state === 'active' && b.dir >= 0) { if (b.p > 0) { b.c = this.wrap(b.c + PM_DX[b.dir]); b.r += PM_DY[b.dir]; b.p = 1 - b.p; } b.dir = (b.dir + 2) % 4; } },
+  // where each chaser is heading when it is hunting
+  target(b) {
+    const h = this.hero, B = b.B, hd = h.dir >= 0 ? h.dir : h.face;
+    if (this.modes()[this.modeIx][0] === 'scatter') return B.corner;
+    if (B.rule === 'hunter') return { c: h.c, r: h.r };                                          // VOLT: straight at the hero
+    if (B.rule === 'ambush') return { c: h.c + PM_DX[hd] * 4, r: h.r + PM_DY[hd] * 4 };           // VENOM: cuts in 4 tiles ahead
+    if (B.rule === 'prowler') {                                                                   // CHROME: roams, locks on when close
+      if (Math.abs(b.c - h.c) + Math.abs(b.r - h.r) <= (this.level === 2 ? PM_L2.prowl : 7)) return { c: h.c, r: h.r };
+      if (!b.roam || this.playT > b.roamT) { b.roam = { c: 1 + Math.floor(Math.random() * 21), r: 1 + Math.floor(Math.random() * 23) }; b.roamT = this.playT + 4; }
+      return b.roam;
+    }
+    // RUST guards the power pill nearest to the hero; with none left it hunts like VOLT
+    const left = PM_PILLS.filter(P => this.cells[P.r][P.c] === 'o');
+    if (!left.length) return { c: h.c, r: h.r };
+    left.sort((a, z) => (Math.abs(a.c - h.c) + Math.abs(a.r - h.r)) - (Math.abs(z.c - h.c) + Math.abs(z.r - h.r)));
+    return Math.abs(b.c - left[0].c) + Math.abs(b.r - left[0].r) <= 2 ? { c: h.c, r: h.r } : left[0];
+  },
+  // shortest-path distances to the house door (BFS), so eaten chasers always find their way home
+  homeDist() {
+    if (this.hd) return this.hd;
+    const D = PM_MAZE.map(row => row.split('').map(() => 1e9)), q = [[PM_DOOR_OUT.c, PM_DOOR_OUT.r]];
+    D[PM_DOOR_OUT.r][PM_DOOR_OUT.c] = 0;
+    while (q.length) {
+      const [c, r] = q.shift();
+      for (let d = 0; d < 4; d++) {
+        const nc = ((c + PM_DX[d]) % PM_C + PM_C) % PM_C, nr = r + PM_DY[d];
+        if (nr < 0 || nr >= PM_R || PM_MAZE[nr][nc] === '#' || PM_MAZE[nr][nc] === '-' || D[nr][nc] <= D[r][c] + 1) continue;
+        D[nr][nc] = D[r][c] + 1; q.push([nc, nr]);
+      }
+    }
+    return (this.hd = D);
+  },
+  botTurn(b) {
+    if (b.state === 'eaten') {                     // eyes: follow the shortest path home (turning back is allowed)
+      const D = this.homeDist(); let best = -1, bd = 1e9;
+      for (let d = 0; d < 4; d++) { const nc = this.wrap(b.c + PM_DX[d]), nr = b.r + PM_DY[d]; if (this.wall(nc, nr)) continue; if (D[nr][nc] < bd) { bd = D[nr][nc]; best = d; } }
+      if (best >= 0) b.dir = best; return;
+    }
+    const back = (b.dir + 2) % 4, opts = [];
+    for (let d = 0; d < 4; d++) if (d !== back && !this.wall(b.c + PM_DX[d], b.r + PM_DY[d])) opts.push(d);
+    if (!opts.length) { b.dir = back; return; }
+    if (b.fright) { b.dir = opts[Math.floor(Math.random() * opts.length)]; return; }
+    const T = this.target(b);
+    let best = opts[0], bd = 1e9;
+    for (const d of opts) { const dx = b.c + PM_DX[d] - T.c, dy = b.r + PM_DY[d] - T.r, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = d; } }
+    b.dir = best;
+  },
+  botStep(b, dt) {
+    const doorX = PM_DOOR_OUT.c * PM_T + 5, outY = PM_DOOR_OUT.r * PM_T + 5, inY = 12 * PM_T, sp = PM_SPEED.house * PM_T * dt;
+    if (b.state === 'house') {
+      b.bob += dt * 4; b.y = inY + Math.sin(b.bob) * 2.5;
+      if (this.playT >= b.release || this.eaten >= [0, 0, 30, 70][b.i]) b.state = 'leave';
+      return;
+    }
+    if (b.state === 'leave') {
+      if (Math.abs(b.x - doorX) > sp) { b.x += Math.sign(doorX - b.x) * sp; return; }
+      b.x = doorX; b.y -= sp * 1.4;
+      if (b.y <= outY) { b.y = outY; b.state = 'active'; b.c = PM_DOOR_OUT.c; b.r = PM_DOOR_OUT.r; b.p = 0; b.dir = Math.random() < 0.5 ? 1 : 3; }
+      return;
+    }
+    if (b.state === 'enter') {
+      b.y += PM_SPEED.eyes * PM_T * dt * 0.5;
+      if (b.y >= inY) { b.y = inY; b.state = 'house'; b.release = this.playT + 0.8; }
+      return;
+    }
+    const tun = b.r === PM_TUNNEL_ROW && (b.c < 3 || b.c > 19);
+    const L2 = this.level === 2;
+    const v = b.state === 'eaten' ? PM_SPEED.eyes : tun ? (L2 ? PM_L2.tunnel : PM_SPEED.tunnel) : b.fright ? (L2 ? PM_L2.fright : PM_SPEED.fright) : (L2 ? PM_L2.bot : PM_SPEED.bot) * (b.i === 0 && this.dots - this.eaten < 30 ? 1.08 : 1);
+    this.advance(b, v * dt, e => this.botTurn(e), e => { if (e.state === 'eaten' && e.c === PM_DOOR_OUT.c && e.r === PM_DOOR_OUT.r) { e.state = 'enter'; e.x = doorX; e.y = outY; e.dir = 2; } });
+    if (b.state === 'active' || b.state === 'eaten') { const P = this.pos(b); b.x = P.x; b.y = P.y; }
+  },
+  // level 2: VOLT charges and fires a short ray along a row or column when the hero is in line and close
+  rayTiles(c, r, dir) { const out = []; for (let k = 1; k <= PM_L2.rayLen; k++) { const cc = this.wrap(c + PM_DX[dir] * k), rr = r + PM_DY[dir] * k; if (this.wall(cc, rr)) break; out.push([cc, rr]); } return out; },
+  updateRay(dt) {
+    const v = this.bots[0], h = this.hero, R_ = this.ray;
+    if (R_) {
+      R_.t -= dt;
+      if (R_.phase === 'charge' && R_.t <= 0) {
+        if (v.state !== 'active' || v.fright) { this.ray = null; return; }
+        R_.phase = 'fire'; R_.t = 0.45; R_.c = v.c; R_.r = v.r; R_.tiles = this.rayTiles(v.c, v.r, R_.dir);
+        AudioManager.noise(0.4, 0.12, 'bandpass', 3200, 2, 0, 600); AudioManager.tone('sawtooth', 1800, 300, 0.35, 0.06);
+      }
+      if (R_.phase === 'fire') {
+        if (R_.tiles.some(([c, r]) => c === h.c && r === h.r) || (R_.c === h.c && R_.r === h.r)) { this.ray = null; this.rayCd = 2.4; this.die(); return; }
+        if (R_.t <= 0) { this.ray = null; this.rayCd = 2.4; }
+      }
+      return;
+    }
+    if (this.rayCd > 0) { this.rayCd -= dt; return; }
+    if (this.pillsEaten < PM_L2.rayPills || v.state !== 'active' || v.fright) return;
+    for (let d = 0; d < 4; d++) if (this.rayTiles(v.c, v.r, d).some(([c, r]) => c === h.c && r === h.r)) {
+      this.ray = { phase: 'charge', t: 0.4, dir: d }; AudioManager.tone('square', 300, 1400, 0.38, 0.04); return;
+    }
+  },
+  collide() {
+    const H = this.pos(this.hero);
+    for (const b of this.bots) {
+      if (b.state !== 'active') continue;
+      let dx = Math.abs(b.x - H.x); dx = Math.min(dx, PM_C * PM_T - dx);
+      if (dx > 6 || Math.abs(b.y - H.y) > 6) continue;
+      if (b.fright) {
+        b.fright = false; b.state = 'eaten'; this.combo++;
+        const pts = 100 * Math.pow(2, this.combo); this.score += pts;
+        this.pops.push({ x: b.x, y: b.y, s: String(pts), t: 1.2, c: '#9fd0ff' });
+        this.mode = 'freeze'; this.t = 0.55;
+        AudioManager.tone('square', 220, 1760, 0.32, 0.06); AudioManager.tone('triangle', 440, 2200, 0.32, 0.05);
+        return;
+      }
+      this.die(); return;
+    }
+  },
+  die() {
+    this.mode = 'dying'; this.t = 2.0; this.deathT = 0; this.fruit = null;
+    for (let k = 0; k < 11; k++) AudioManager.tone('square', 900 - k * 70, 840 - k * 70, 0.09, 0.05, 0.25 + k * 0.09);
+    AudioManager.noise(0.35, 0.1, 'bandpass', 900, 1, 1.3, 120);
+  },
+  afterDeath() {
+    this.lives--;
+    if (this.lives <= 0) {
+      this.mode = 'over'; this.t = 3.6; this.hi = Math.max(this.hi, this.score); this.flash = 0;
+      this.say('GAME OVER - THE CHASER ROBOTS WIN THIS TIME.', '#ff6060');
+      AudioManager.speak('Game over, Mr. Swift.');
+      return;
+    }
+    this.resetActors(); this.mode = 'ready'; this.t = 2.2; this.say('GET READY!  LIVES LEFT: ' + this.lives, '#ffe040');
+  },
+  win() {
+    this.hi = Math.max(this.hi, this.score);
+    this.mode = 'idle'; this.newBoard();
+    if (this.level === 1) { this.say('YOU WON! KEY FOUR IS YOURS. START: LEVEL 2 (+1 HOUR)   ESC: LEAVE', '#8affa0'); GameEngine.onPillmanSolved(); return; }
+    // level 2 beaten: one extra hour, then the cabinet takes no more games
+    this.bonusDone = true; this.mode = 'locked';
+    this.say('LEVEL 2 COMPLETED! ONE EXTRA HOUR ADDED. GO TO ZONE 5 TO CONTINUE.', '#8affa0');
+    GameEngine.time += PM_L2.bonus;
+    GameEngine.notify('PILLMAN LEVEL 2 COMPLETED: +1 HOUR ON THE MISSION CLOCK!', '#8affa0', 6);
+    AudioManager.puzzleDone();
+    setTimeout(() => AudioManager.speakComputer(['Level two completed.', 'One extra hour has been added to your mission time.', 'Proceed to zone five to continue.']), 900);
+  },
+  // original 8-bit intro tune: rising arpeggios in C (square lead, triangle bass)
+  jingle() {
+    const E = 0.13, mel = [523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784, 988, 1047, 0, 1047];
+    mel.forEach((f, i) => { if (f) AudioManager.tone('square', f, f, i === mel.length - 1 ? 0.45 : E * 0.9, 0.05, 0.1 + i * E); });
+    [131, 98, 110, 87, 98, 98, 131, 131].forEach((f, i) => AudioManager.tone('triangle', f, f, E * 2 * 0.9, 0.09, 0.1 + i * E * 2));
+  },
+  onMouse(pt) {
+    if (pt.x > 366 && pt.x < 472 && pt.y > 256 && pt.y < 272) { this.close(); return; }
+    if (pt.x > 366 && pt.x < 472 && pt.y > 236 && pt.y < 252 && this.mode === 'idle') this.start();
+  }
+};
+const pillPartName = id => PILL_PART_INFO[id][1];
+
+/* ----- PillMan sprites (low-res canvas) ----- */
+// the capsule hero: red back half, white front half with eyes; the two halves split open to chomp
+function drawPillHero(x, y, dir, gap, g) {
+  g = g || ctx;
+  const cv = drawPillHero.cache || (drawPillHero.cache = {});
+  const gi = Math.max(0, Math.min(4, Math.round(gap))), key = gi;
+  let s = cv[key];
+  if (!s) {
+    s = cv[key] = document.createElement('canvas'); s.width = 20; s.height = 12; const k = s.getContext('2d');
+    const o = 10, cy = 6, sh = gi / 2;
+    const rows = [[-4, 3], [-5, 4], [-6, 5], [-6, 5], [-6, 5], [-6, 5], [-6, 5], [-5, 4], [-4, 3]];   // half-widths per row (left, right)
+    rows.forEach(([l], i) => { const yy = cy - 4 + i; R(Math.floor(o - sh) + l, yy, -l, 1, i === 0 ? '#ff8a8a' : i >= 7 ? '#a01820' : '#e8303c', k); });
+    rows.forEach(([, r], i) => { const yy = cy - 4 + i; R(Math.ceil(o + sh), yy, r + 1, 1, i === 0 ? '#ffffff' : i >= 7 ? '#a8b0c0' : '#eef0f4', k); });
+    if (gi > 0) { R(Math.floor(o - sh), cy - 3, Math.ceil(o + sh) - Math.floor(o - sh), 7, '#3a0408', k); for (let yy = cy - 3; yy <= cy + 3; yy += 6) R(Math.floor(o - sh), yy, Math.ceil(o + sh) - Math.floor(o - sh), 1, '#ffffff', k); }
+    R(Math.ceil(o + sh) + 2, cy - 3, 1, 2, '#141420', k); R(Math.ceil(o + sh) + 4, cy - 3, 1, 2, '#141420', k);   // eyes
+    R(Math.ceil(o + sh) + 1, cy - 4, 2, 1, '#6a6a7a', k); R(Math.ceil(o + sh) + 4, cy - 4, 2, 1, '#6a6a7a', k);
+    R(Math.floor(o - sh) - 4, cy - 2, 2, 1, '#ffc0c0', k);                                           // shine
+  }
+  g.save(); g.translate(Math.round(x), Math.round(y));
+  if (dir === 1) g.scale(-1, 1); else if (dir === 0) g.rotate(-Math.PI / 2); else if (dir === 2) g.rotate(Math.PI / 2);
+  g.drawImage(s, -10, -6); g.restore();
+}
+// chaser robots: dome with antenna, visor eyes looking where they go, tracked base
+function drawPillBot(x, y, b, t, frightT, g) {
+  g = g || ctx; x = Math.round(x); y = Math.round(y);
+  const eyesOnly = b.state === 'eaten' || b.state === 'enter';
+  const flashing = b.fright && frightT < 2 && Math.floor(t * 6) % 2 === 0;
+  const body = b.fright ? (flashing ? '#e8e8f0' : '#2a2a6a') : b.B.col, lit = b.fright ? (flashing ? '#ffffff' : '#5a5aa8') : b.B.lit;
+  const d = b.dir < 0 ? 2 : b.dir, ex = PM_DX[d], ey = PM_DY[d];
+  if (!eyesOnly) {
+    R(x, y - 8, 1, 2, '#8a8a9a', g); R(x - 1, y - 9, 3, 1, Math.floor(t * 4 + b.i) % 2 ? '#ff4040' : '#ffe040', g);   // antenna
+    R(x - 3, y - 6, 7, 1, body, g); R(x - 5, y - 5, 11, 1, body, g); R(x - 6, y - 4, 13, 7, body, g);
+    R(x - 3, y - 6, 4, 1, lit, g); R(x - 5, y - 5, 3, 1, lit, g);
+    R(x - 6, y + 3, 13, 3, '#26262e', g);                                                         // tracks
+    for (let k = 0; k < 4; k++) R(x - 5 + ((k * 3 + Math.floor(t * 12)) % 12), y + 4, 2, 1, '#7a7a88', g);
+  }
+  if (b.fright && !eyesOnly) {
+    R(x - 5, y - 3, 11, 4, '#10102a', g); R(x - 3, y - 2, 2, 2, flashing ? '#ff3040' : '#ffe040', g); R(x + 2, y - 2, 2, 2, flashing ? '#ff3040' : '#ffe040', g);
+    for (let k = 0; k < 5; k++) R(x - 5 + k * 2, y + 1 + (k % 2), 2, 1, flashing ? '#ff3040' : '#c8c8ff', g);   // zigzag mouth
+    return;
+  }
+  R(x - 5, y - 3, 11, 4, '#0a0a14', g);                                                           // visor
+  R(x - 4 + ex, y - 3 + ey, 3, 3, '#ffffff', g); R(x + 1 + ex, y - 3 + ey, 3, 3, '#ffffff', g);
+  R(x - 3 + ex * 2, y - 2 + ey, 1, 1, eyesOnly ? '#3a6aff' : '#ff2030', g); R(x + 2 + ex * 2, y - 2 + ey, 1, 1, eyesOnly ? '#3a6aff' : '#ff2030', g);
+}
+// the 12 components as little icons (also the fruits and pills of the game)
+function drawPillPart(id, x, y, g, dim) {
+  g = g || ctx; x = Math.round(x); y = Math.round(y);
+  const disc = (cx, cy, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
+  if (dim) g.globalAlpha = 0.28;
+  switch (id) {
+    case 'CARD':                                                // trading card: anonymous silhouette of the inventor
+      R(x - 4, y - 6, 9, 12, '#f4ecd8', g); R(x - 4, y - 6, 9, 1, '#ffd040', g); R(x - 3, y - 4, 7, 6, '#3a6ac8', g);
+      R(x, y - 3, 2, 2, '#14141c', g); R(x - 2, y, 5, 2, '#14141c', g); R(x - 3, y + 3, 7, 1, '#b8a070', g); break;
+    case 'PHOTO':                                               // snapshot of the PillMan screen
+      R(x - 6, y - 5, 12, 10, '#f4f4f4', g); R(x - 5, y - 4, 10, 7, '#000', g); outline(x - 5, y - 4, 10, 7, '#3a66ff', g);
+      R(x - 3, y - 1, 1, 1, '#ffd8c8', g); R(x - 1, y - 1, 1, 1, '#ffd8c8', g); R(x + 1, y - 2, 2, 2, '#e8303c', g); break;
+    case 'PIZZA':
+      R(x - 6, y - 5, 12, 10, '#f4f4f4', g); disc(x, y, 4, '#e8a040'); disc(x, y, 3, '#f0c850');
+      R(x - 2, y - 2, 1, 1, '#c02020', g); R(x + 1, y + 1, 1, 1, '#c02020', g); R(x - 2, y + 1, 1, 1, '#c02020', g);
+      g.fillStyle = '#f4f4f4'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 5, y - 3); g.lineTo(x + 5, y + 3); g.closePath(); g.fill(); break;   // the missing slice
+    case 'HERO': drawPillHero(x, y, 3, 2, g); break;
+    case 'PR': case 'PB': case 'PK': case 'PW': {
+      const [c0, c1] = PM_PILL_COL[id]; if (id === 'PK') disc(x, y, 4, c1); disc(x, y, 3, c0); R(x - 1, y - 2, 1, 1, id === 'PK' ? '#5a5a6a' : c1, g); break;
+    }
+    case 'CHERRY':
+      g.strokeStyle = '#3aa040'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - 2, y + 1); g.lineTo(x + 2, y - 5); g.lineTo(x + 3, y + 2); g.stroke();
+      disc(x - 2, y + 2, 2.6, '#d81830'); disc(x + 3, y + 3, 2.6, '#d81830'); R(x - 3, y + 1, 1, 1, '#ffb0b0', g); R(x + 2, y + 2, 1, 1, '#ffb0b0', g); break;
+    case 'BANANA':
+      g.strokeStyle = '#f0d020'; g.lineWidth = 2.5; g.beginPath(); g.arc(x + 1, y - 3, 6, 1.9, 3.5); g.stroke(); R(x - 5, y - 6, 1, 2, '#6a4a18', g); R(x - 2, y + 2, 2, 1, '#6a4a18', g); break;
+    case 'STRAWBERRY':
+      g.fillStyle = '#e02838'; g.beginPath(); g.moveTo(x - 4, y - 2); g.lineTo(x + 4, y - 2); g.lineTo(x, y + 5); g.closePath(); g.fill(); disc(x - 2, y - 2, 2, '#e02838'); disc(x + 2, y - 2, 2, '#e02838');
+      R(x - 3, y - 5, 6, 2, '#3aa040', g); R(x, y - 6, 1, 1, '#3aa040', g); for (const [a, b2] of [[-2, -1], [1, 0], [-1, 2], [2, -2], [0, 1]]) R(x + a, y + b2, 1, 1, '#ffe8a0', g); break;
+    case 'APPLE':
+      disc(x - 1, y + 1, 3.6, '#d82020'); disc(x + 2, y + 1, 3.6, '#d82020'); R(x - 2, y - 1, 1, 2, '#ff9a9a', g);
+      R(x, y - 5, 1, 3, '#6a4a18', g); R(x + 1, y - 5, 3, 2, '#3aa040', g); break;
+  }
+  if (dim) g.globalAlpha = 1;
+}
+// pre-rendered neon maze walls: thin double lines with a soft glow
+function pillmanWalls(white) {
+  const cache = PillMan.wallsCv || (PillMan.wallsCv = {});
+  if (cache[!!white]) return cache[!!white];
+  const cv = document.createElement('canvas'); cv.width = PM_C * PM_T; cv.height = PM_R * PM_T; const g = cv.getContext('2d');
+  const isW = (c, r) => r >= 0 && r < PM_R && c >= 0 && c < PM_C && PM_MAZE[r][c] === '#';
+  const segs = [];
+  for (let r = 0; r < PM_R; r++) for (let c = 0; c < PM_C; c++) {
+    if (!isW(c, r)) continue;
+    const x0 = c * PM_T, y0 = r * PM_T, x1 = x0 + PM_T - 1, y1 = y0 + PM_T - 1;
+    const ext = (side, diag) => isW(...side) ? (isW(...diag) ? -3 : 0) : 2;   // concave / straight / convex end
+    if (!isW(c, r - 1)) segs.push([x0 + ext([c - 1, r], [c - 1, r - 1]), y0 + 2, x1 - ext([c + 1, r], [c + 1, r - 1]), y0 + 2]);
+    if (!isW(c, r + 1)) segs.push([x0 + ext([c - 1, r], [c - 1, r + 1]), y1 - 2, x1 - ext([c + 1, r], [c + 1, r + 1]), y1 - 2]);
+    if (!isW(c - 1, r)) segs.push([x0 + 2, y0 + ext([c, r - 1], [c - 1, r - 1]), x0 + 2, y1 - ext([c, r + 1], [c - 1, r + 1])]);
+    if (!isW(c + 1, r)) segs.push([x1 - 2, y0 + ext([c, r - 1], [c + 1, r - 1]), x1 - 2, y1 - ext([c, r + 1], [c + 1, r + 1])]);
+  }
+  const draw = (w, col) => { for (const [ax, ay, bx, by] of segs) R(Math.min(ax, bx) - (w >> 1), Math.min(ay, by) - (w >> 1), Math.abs(bx - ax) + w, Math.abs(by - ay) + w, col, g); };
+  draw(3, white ? 'rgba(255,255,255,0.3)' : 'rgba(40,70,255,0.28)'); draw(1, white ? '#ffffff' : '#3a62ff');
+  // the chaser-house door
+  for (let c = 0; c < PM_C; c++) for (let r = 0; r < PM_R; r++) if (PM_MAZE[r][c] === '-') R(c * PM_T - 1, r * PM_T + 4, PM_T + 2, 2, '#e8b0d8', g);
+  return (cache[!!white] = cv);
+}
+
+PillMan.draw = function () {
+  const G = GameEngine, t = G.t, OX = PM_OX, OY = PM_OY;
+  R(0, 0, W, H, '#07040e');
+  // cabinet bezel around the monitor
+  R(OX - 9, OY - 5, PM_C * PM_T + 18, PM_R * PM_T + 9, '#1a1230'); outline(OX - 9, OY - 5, PM_C * PM_T + 18, PM_R * PM_T + 9, '#5a3a8a');
+  R(OX - 3, OY - 2, PM_C * PM_T + 6, PM_R * PM_T + 4, '#000');
+  // banner
+  R(0, 0, W, 18, '#1a0e30'); R(0, 17, W, 1, '#ff5ab4');
+  if (this.msg) drawText(this.msg.text, W / 2, 6, this.msg.c, 1, 'center');
+  // maze
+  const flashOn = this.mode === 'clear' && this.flash > 0;
+  ctx.save(); ctx.beginPath(); ctx.rect(OX, OY, PM_C * PM_T, PM_R * PM_T); ctx.clip();
+  ctx.drawImage(pillmanWalls(flashOn), OX, OY);
+  const live = this.mode !== 'off';
+  for (let r = 0; r < PM_R; r++) for (let c = 0; c < PM_C; c++) {
+    const ch = this.cells[r][c], x = OX + c * PM_T + 5, y = OY + r * PM_T + 5;
+    if (ch === '.') R(x - 1, y - 1, 2, 2, '#ffd8c8');
+    else if (ch === 'o') {
+      const P = PM_PILLS.find(P => P.c === c && P.r === r);
+      if (!this.has(P.id)) { outline(x - 3, y - 3, 7, 7, '#3a3a50'); continue; }         // empty socket: pill not found yet
+      if (this.mode !== 'play' || Math.floor(t * 4) % 2) drawPillPart(P.id, x, y);
+    }
+  }
+  if (this.fruit) drawPillPart(this.fruit.id, OX + PM_FRUIT_AT.c * PM_T + 5, OY + PM_FRUIT_AT.r * PM_T + 5);
+  if (live && this.mode !== 'clear' && this.mode !== 'over' && this.mode !== 'locked') {
+    if (this.mode !== 'dying' || this.t > 1.7) for (const b of this.bots) {
+      for (const k of [0, -PM_C * PM_T, PM_C * PM_T]) drawPillBot(OX + b.x + k, OY + b.y, b, t, this.frightT);
+    }
+    const h = this.hero, P = this.pos(h);
+    if (this.mode === 'dying') {                               // the capsule splits apart and both halves fade
+      const k = clamp((2.0 - this.t - 0.3) / 1.4, 0, 1);
+      if (this.has('HERO')) { ctx.globalAlpha = 1 - k; drawPillHero(OX + P.x - k * 9, OY + P.y - k * 6, h.face, 1 + k * 4); drawPillHero(OX + P.x + k * 9, OY + P.y + k * 4, (h.face + 2) % 4, 1 + k * 4); ctx.globalAlpha = 1; }
+    } else if (this.has('HERO')) { for (const k of [0, -PM_C * PM_T, PM_C * PM_T]) drawPillHero(OX + P.x + k, OY + P.y, h.face, h.gap); }
+    else { ctx.globalAlpha = 0.5; outline(OX + P.x - 6, OY + P.y - 4, 13, 9, '#8a8aa0'); ctx.globalAlpha = 1; }
+  }
+  if (this.ray && this.mode === 'play') {
+    const v = this.bots[0], R_ = this.ray;
+    if (R_.phase === 'charge') { for (let k = 0; k < 6; k++) { const a = t * 20 + k; R(OX + v.x + Math.cos(a) * 8, OY + v.y + Math.sin(a) * 8, 1, 1, k % 2 ? '#ffffff' : '#ff5ad0'); } }
+    else {
+      let px = OX + R_.c * PM_T + 5, py = OY + R_.r * PM_T + 5;
+      for (const [c, r] of R_.tiles) {
+        const nx = OX + c * PM_T + 5, ny = OY + r * PM_T + 5, j = (Math.random() - 0.5) * 4;
+        if (Math.abs(nx - px) > PM_T * 2) { px = nx; py = ny; continue; }      // wrapped through the tunnel
+        ctx.globalAlpha = 0.35; R(Math.min(px, nx) - 2, Math.min(py, ny) - 2, Math.abs(nx - px) + 5, Math.abs(ny - py) + 5, '#ff5ad0'); ctx.globalAlpha = 1;
+        pxLine({ x: px, y: py + (PM_DY[R_.dir] ? 0 : j) }, { x: nx + (PM_DX[R_.dir] ? 0 : j), y: ny }, '#ffffff', 1);
+        px = nx; py = ny;
+      }
+    }
+  }
+  for (const p of this.pops) drawText(p.s, OX + p.x, OY + p.y - 4 - (1.6 - p.t) * 6, p.c, 1, 'center');
+  ctx.restore();
+  if (this.mode === 'ready' || this.mode === 'idle') drawText('READY!', OX + PM_FRUIT_AT.c * PM_T + 5, OY + PM_FRUIT_AT.r * PM_T - 2, '#ffe040', 2, 'center');
+  if (this.mode === 'over') drawText('GAME  OVER', OX + PM_FRUIT_AT.c * PM_T + 5, OY + PM_FRUIT_AT.r * PM_T - 2, '#ff3040', 2, 'center');
+  if (this.mode === 'locked') { R(OX + 30, OY + 118, 170, 24, 'rgba(0,0,0,0.85)'); outline(OX + 30, OY + 118, 170, 24, '#5cff7a'); drawText('NO MORE GAMES', OX + 115, OY + 122, '#8affa0', 1, 'center'); drawText('GO TO ZONE 5', OX + 115, OY + 132, '#ffd34a', 1, 'center'); }
+  if (this.mode === 'off') { R(OX + 40, OY + 118, 150, 24, 'rgba(0,0,0,0.85)'); outline(OX + 40, OY + 118, 150, 24, '#ff5ab4'); drawText('OUT OF ORDER', OX + 115, OY + 122, '#ff9ad8', 1, 'center'); drawText(this.missing() + ' PARTS MISSING', OX + 115, OY + 132, '#ffd34a', 1, 'center'); }
+  for (let y = OY; y < OY + PM_R * PM_T; y += 2) R(OX, y, PM_C * PM_T, 1, 'rgba(0,0,0,0.16)');   // CRT scanlines
+  // left panel: parts installed
+  R(4, 22, 112, 262, '#0e0818'); outline(4, 22, 112, 262, '#5a3a8a');
+  drawText('PARTS', 60, 27, '#ff9ad8', 1, 'center'); drawText(G.pillParts.length + '/' + PILL_PARTS.length + (this.free ? ' (DEV)' : ''), 60, 37, this.free ? '#ff60ff' : '#ffd34a', 1, 'center');
+  PILL_PARTS.forEach((id, i) => {
+    const y = 56 + i * 18, ok = this.has(id);
+    R(9, y - 8, 18, 16, ok ? '#1e1430' : '#120c1c'); drawPillPart(id, 18, y, ctx, !ok);
+    drawText(PILL_PART_INFO[id][0], 31, y - 3, ok ? '#ffffff' : '#5a5670');
+  });
+  // right panel: scores, lives, bonus fruits, controls
+  R(364, 22, 112, 262, '#0e0818'); outline(364, 22, 112, 262, '#5a3a8a');
+  const big = (s, y, c) => drawText(s, 420, y, c, 1, 'center');
+  big('1UP', 28, Math.floor(t * 2) % 2 ? '#ffffff' : '#a8a8c0'); big(String(this.score || 0).padStart(6, '0'), 38, '#ffffff');
+  big('HIGH SCORE', 54, '#ff9ad8'); big(String(Math.max(this.hi, this.score || 0)).padStart(6, '0'), 64, '#ffffff');
+  big('LIVES', 82, '#9fd0ff');
+  for (let k = 0; k < Math.max(0, (this.lives || PM_LIVES) - 1); k++) { if (this.has('HERO')) drawPillHero(398 + k * 18, 98, 3, 2); else outline(392 + k * 18, 94, 13, 9, '#8a8aa0'); }
+  big('BONUS', 114, '#9fd0ff');
+  PM_FRUITS.forEach((F, i) => drawPillPart(F.id, 384 + i * 24, 128, ctx, !this.has(F.id) || !(this.fruitsEaten || []).includes(F.id)));
+  big('CHASERS', 146, '#9fd0ff');
+  PM_BOTS.forEach((B, i) => { const fake = { B, i, state: 'active', dir: 3, fright: false }; drawPillBot(384 + i * 24, 162, fake, t, 9); });
+  drawText('ARROWS/WASD', 370, 182, '#8a86a0'); drawText(': MOVE', 370, 191, '#8a86a0');
+  drawText('SPACE: START', 370, 203, '#8a86a0'); drawText('ESC: LEAVE', 370, 212, '#8a86a0');
+  drawText('TIME ' + fmtTime(G.time), 420, 224, '#ffd34a', 1, 'center');
+  const canStart = this.mode === 'idle';
+  R(370, 237, 100, 14, canStart ? '#1a3a1a' : '#141420'); outline(370, 237, 100, 14, canStart ? '#5cff7a' : '#3a3650'); drawText('START', 420, 241, canStart ? '#8affa0' : '#5a5670', 1, 'center');
+  R(370, 257, 100, 14, '#2a1020'); outline(370, 257, 100, 14, '#ff8080'); drawText('LEAVE', 420, 261, '#ff9090', 1, 'center');
+  drawText('PILLMAN  LV ' + (this.mode === 'idle' && GameEngine.room.solved && !this.bonusDone ? 2 : this.level), 60, 270, '#ffe040', 1, 'center');
+};
+
+/* ----- room 24: the game room (pixel background, rendered once) ----- */
+function renderArcadeHall(room) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = ROOM_H; const g = cv.getContext('2d');
+  R(0, 0, W, ROOM_H, '#120a22', g);
+  for (let x = 16; x < W - 16; x += 24) { R(x, 0, 1, 236, '#1a1030', g); }
+  R(16, 14, W - 32, 2, '#ff3fa0', g); R(16, 16, W - 32, 1, '#5a1a40', g);                // neon trims
+  R(16, 150, W - 32, 2, '#30c8ff', g); R(16, 152, W - 32, 1, '#0a3a50', g);
+  const cab = (x, body, scr) => {                                                          // generic cabinets lining the walls (switched off)
+    R(x, 176, 26, 64, body, g); R(x, 176, 26, 2, '#ffffff22', g); R(x + 2, 178, 22, 8, '#1a1a24', g);
+    R(x + 3, 190, 20, 16, '#05050a', g); R(x + 5, 192, 16, 12, scr, g);
+    R(x - 1, 208, 28, 6, '#3a3a48', g); R(x + 6, 206, 2, 3, '#e83030', g); R(x + 15, 209, 3, 2, '#ffd040', g); R(x + 19, 209, 3, 2, '#30c8ff', g);
+    R(x + 8, 222, 10, 4, '#2a2a30', g); R(x + 11, 223, 4, 2, '#ffd34a', g);
+  };
+  cab(26, '#2a1a5a', '#0a1a30'); cab(58, '#5a1a2a', '#1a0a20'); cab(W - 124, '#1a4a3a', '#0a201a'); cab(W - 92, '#3a2a10', '#201a0a');
+  // carpet with a confetti pattern, typical of the old game rooms
+  for (let c = 0; c < COLS; c++) { const x = c * TS; R(x, 240, 16, 16, '#1a1040', g); }
+  const Rn = mulberry32(room.seed + 5);
+  for (let k = 0; k < 90; k++) R(Math.floor(Rn() * W), 242 + Math.floor(Rn() * 13), 2, 1, ['#ff3fa0', '#30c8ff', '#ffe040', '#3fd04e'][k % 4], g);
+  R(0, 240, W, 1, '#ff3fa0', g);
+  R(0, 0, 16, ROOM_H, '#0a0614', g); R(14, 0, 2, ROOM_H, '#5a3a8a', g);
+  R(W - 16, 0, 16, ROOM_H, '#0a0614', g); R(W - 16, 0, 2, ROOM_H, '#5a3a8a', g);
+  R(W - 16, 192, 16, 48, '#05040a', g); R(W - 16, 190, 16, 2, '#5a3a8a', g);               // doorway to lift A4
+  R(W - 10, 184, 8, 3, '#1f6', g); drawText('EXIT', W - 20, 196, '#2c6', 1, 'right', g);
+  R(170, 0, 140, 9, '#0a0614', g); drawText('GAME ROOM', 240, 1, '#ff9ad8', 1, 'center', g);
+  return cv;
+}
+
 /* ------------------------------ HIGH-RESOLUTION CHESS (overlay canvas at native screen resolution) ------------------------------ */
 const HiRes = {
   cv: null, c: null, s: 1,
@@ -3726,6 +4412,10 @@ const PocketComputer = {
         const bats = G.smonParts.filter(q => q === 'BAT').length, pads = ['R', 'B', 'Y', 'G'].filter(q => G.smonParts.includes(q)).map(q => SMON_PADS.find(P => P.id === q).name);
         head('SOUNDMON PARTS (' + G.smonParts.length + '/' + SMON_PARTS.length + '):');
         line('PADS: ' + (pads.length ? pads.join(', ') : 'NONE') + '.  BATTERIES: ' + bats + '/8.  SPEAKER: ' + (G.smonParts.includes('SPK') ? 'YES' : 'NO') + '.', G.smonParts.length ? '#ff9ad8' : GREEN_D); y += 3;
+      }
+      if (G.doors.D3 || G.pillParts.length) {
+        head('PILLMAN PARTS (' + G.pillParts.length + '/' + PILL_PARTS.length + '):');
+        line(G.pillParts.length ? PILL_PARTS.filter(q => G.pillParts.includes(q)).map(q => PILL_PART_INFO[q][0]).join(', ') + '.' : 'NONE YET.', G.pillParts.length ? '#ffe040' : GREEN_D); y += 3;
       }
       head('NOTES & CLUES:');
       if (!G.notes.length) line('NONE YET.', GREEN_D);
@@ -4461,7 +5151,7 @@ const GameEngine = {
   gas: { level: 0, active: false, sirenT: 0 }, snoozeT: 0,
   deathT: 0, deathPhase: 0, penaltyT: 0, endT: 0, robotFreeze: 0, fx: [],
   doors: { D1: false, D2: false, D3: false, D4: false }, keys: { 1: false, 2: false, 3: false, 4: false, master: false },
-  finalOpen: false, chessFound: [], smonParts: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], z2tries: Z2_ATTEMPTS, z2T: 0, d2T: 0, d2Done: false, prof: null, greeted: false,
+  finalOpen: false, chessFound: [], smonParts: [], pillParts: [], notes: [], clueCount: { 2: 0, 3: 0, 4: 0 }, z2nums: [], z2tries: Z2_ATTEMPTS, z2T: 0, d2T: 0, d2Done: false, prof: null, greeted: false,
   seen: { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() }, snoozeUsed: {},
   markSeen(cid, it) {
     const k = { lift: 'L' + it.shaft, computer: it.id, door: it.id, vwt: 'VWT', roomdoor: 'R' + it.room, finaldoor: 'F31' }[it.kind];
@@ -4473,7 +5163,7 @@ const GameEngine = {
     WorldManager.generate((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
     this.time = TIME_TOTAL; this.deaths = 0; this.paused = false; this.note = null; this.floaters = []; this.flash = null; this.shake = 0;
     this.doors = { D1: false, D2: false, D3: false, D4: false }; this.keys = { 1: false, 2: false, 3: false, 4: false, master: false };
-    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.smonParts = []; SoundMon.resetAll(); this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.z2tries = Z2_ATTEMPTS; this.z2T = 0; this.d2T = 0; this.d2Done = false; this.greeted = false; this.room = null;
+    this.snoozeUsed = {}; this.finalOpen = false; this.chessFound = []; this.smonParts = []; SoundMon.resetAll(); this.pillParts = []; PillMan.resetAll(); this.notes = []; this.clueCount = { 2: 0, 3: 0, 4: 0 }; this.z2nums = []; this.z2tries = Z2_ATTEMPTS; this.z2T = 0; this.d2T = 0; this.d2Done = false; this.greeted = false; this.room = null;
     ComputerTerminal.locks = {}; CorridorScene.doorAnim = {}; CorridorScene.liftAnim = {};
     this.seen = { rooms: new Set(), shafts: {}, corr: {}, marks: new Set() };
     PlayerController.spawn(24, 240, 1);
@@ -4709,6 +5399,7 @@ const GameEngine = {
     if (s.kind === 'chess') ChessSystem.open();
     else if (s.kind === 'protoscreen') ProtocolScreen.open();
     else if (s.kind === 'soundmon') SoundMon.open();
+    else if (s.kind === 'pillman') PillMan.open();
     else if (s.kind === 'console') ComputerTerminal.open(this.computerConfig('R' + this.room.n));
   },
   checkTransitions() {
@@ -4767,6 +5458,13 @@ const GameEngine = {
         this.notify('YOU FOUND ' + names.join(' AND ') + ' FOR THE SOUNDMON (PARTS ' + n + '/' + SMON_PARTS.length + ', BATTERIES ' + bats + '/8).' + (all ? ' ALL PARTS FOUND! THE SOUNDMON IS IN ROOM 18 (LIFT A3).' : ''), '#ff9ad8', 4.5);
         break;
       }
+      case 'pill': {
+        this.pillParts.push(...c.parts);
+        const n = this.pillParts.length, all = n >= PILL_PARTS.length, names = c.parts.map(pillPartName);
+        AudioManager.pickup(); this.float('+ ' + c.parts.map(q => PILL_PART_INFO[q][0]).join(' + '), p.x, p.y - 36, '#ffe040');
+        this.notify('YOU FOUND ' + names.join(' AND ') + ' FOR THE PILLMAN ARCADE (PARTS ' + n + '/' + PILL_PARTS.length + ').' + (all ? ' ALL PARTS FOUND! THE PILLMAN CABINET IS IN ROOM 24 (LIFT A4).' : ''), '#ffe040', 4.5);
+        break;
+      }
       case 'clue': {
         this.clueCount[c.zone]++;
         this.notes.push(c.item + ': ' + c.text);
@@ -4823,6 +5521,14 @@ const GameEngine = {
     setTimeout(() => this.gainKey(3), 1400);
     if (this.room === r) this.checkRoomComplete();
   },
+  onPillmanSolved() {
+    const r = WorldManager.room(24);
+    if (r.solved) return;
+    r.solved = true;
+    AudioManager.puzzleDone();
+    setTimeout(() => this.gainKey(4), 1400);
+    if (this.room === r) this.checkRoomComplete();
+  },
   onChessSolved() {
     this.room.solved = true;
     AudioManager.puzzleDone();
@@ -4866,20 +5572,12 @@ const GameEngine = {
         if (!self.d2Done) { self.d2T = D2_OPEN_TIME; setTimeout(() => AudioManager.speakComputer(['Sequence accepted.', 'Door D 2 is open.', 'You have one minute to reach zone three.']), 600); }
       }
     });
-    const decrypt = (n, keyNo, word, spoken, zone, need) => ({
-      title: '*** DECRYPTION CONSOLE - ROOM ' + n + ' ***',
-      prompt: ['ASSEMBLE THE DATA FRAGMENTS OF THIS ZONE', 'AND ENTER SECONDARY PASSWORD ' + spoken + ':'],
-      status: () => WorldManager.room(n).solved ? ['PASSWORD ALREADY VERIFIED.'] : [],
-      check: s => self.clueCount[zone] < need ? { ok: false, lines: ['ACCESS DENIED.', 'DATA FRAGMENTS MISSING: ' + self.clueCount[zone] + '/' + need + ' RECOVERED.', 'SEARCH THE ROOMS OF ZONE ' + zone + ' FIRST.'] } : normPass(s) === word ? { ok: true, lines: ['FRAGMENTS VERIFIED.', 'SECONDARY PASSWORD ' + spoken + ' CONFIRMED.'] } : { ok: false, lines: ['ACCESS DENIED.', 'THE FRAGMENTS DO NOT MATCH.'] },
-      onOk: () => { const r = WorldManager.room(n); if (!r.solved) { r.solved = true; self.gainKey(keyNo); self.checkRoomComplete(); } }
-    });
     switch (id) {
       case 'C1': return door('D1', 'ONE', s => normPass(s) === 'JOSHUA', 'C1', 1, 'SOLVE THE CHESS LOCK IN ROOM 6 FIRST.');
       case 'C2': return proto('C2');
       case 'R12': return proto('C2 - ROOM 12');
       case 'C3': return door('D3', 'THREE', s => normPass(s) === 'CAPUTDRACONIS', 'C3', 3, 'WIN THE SOUNDMON GAME IN ROOM 18 FIRST.');
-      case 'C4': return door('D4', 'FOUR', s => normPass(s) === 'SWORDFISH', 'C4', 4, 'DECRYPT IT AT THE ROOM 24 CONSOLE FIRST.');
-      case 'R24': return decrypt(24, 4, 'SWORDFISH', 'FOUR', 4, 5);
+      case 'C4': return door('D4', 'FOUR', s => normPass(s) === 'SWORDFISH', 'C4', 4, 'WIN A GAME OF PILLMAN IN ROOM 24 FIRST.');
       case 'FINAL': return {
         title: '*** FINAL ROOM 31 - ACCESS CONTROL ***', prompt: ['ENTER MASTER PASSWORD:'],
         status: () => [],
@@ -4979,7 +5677,7 @@ const GameEngine = {
       if (this.endT > 1.5 && (Input.wasPressed('Enter') || this.clicked)) this.state = 'TITLE_SCREEN';
       this.clicked = false; return;
     }
-    const views = { TERMINAL_VIEW: SecuritySystem, COMPUTER_VIEW: ComputerTerminal, CHESS_VIEW: ChessSystem, SOUNDMON_VIEW: SoundMon, POCKET_VIEW: PocketComputer, PROTOCOL_VIEW: ProtocolScreen };
+    const views = { TERMINAL_VIEW: SecuritySystem, COMPUTER_VIEW: ComputerTerminal, CHESS_VIEW: ChessSystem, SOUNDMON_VIEW: SoundMon, PILLMAN_VIEW: PillMan, POCKET_VIEW: PocketComputer, PROTOCOL_VIEW: ProtocolScreen };
     if (views[st]) {
       this.tickTime(dt); if (this.state !== st) return;
       this.tickMessages(dt);
@@ -5060,6 +5758,7 @@ const GameEngine = {
       case 'COMPUTER_VIEW': ComputerTerminal.onMouse(pt); break;
       case 'CHESS_VIEW': ChessSystem.onMouse(pt); break;
       case 'SOUNDMON_VIEW': SoundMon.onMouse(pt); break;
+      case 'PILLMAN_VIEW': PillMan.onMouse(pt); break;
       case 'PROTOCOL_VIEW': ProtocolScreen.onMouse(pt); break;
       case 'TERMINAL_VIEW': SecuritySystem.onMouse(pt); break;
       case 'POCKET_VIEW': PocketComputer.onMouse(pt); break;
@@ -5078,6 +5777,7 @@ const GameEngine = {
       case 'COMPUTER_VIEW': ComputerTerminal.draw(); this.drawOverlays(true); return;
       case 'CHESS_VIEW': ChessSystem.drawHi(); return;
       case 'SOUNDMON_VIEW': SoundMon.drawHi(); return;
+      case 'PILLMAN_VIEW': PillMan.draw(); this.drawOverlays(true); return;
       case 'PROTOCOL_VIEW': ProtocolScreen.draw(); this.drawOverlays(true); return;
       case 'POCKET_VIEW': PocketComputer.drawFull(); return;
       case 'GAME_OVER': this.drawGameOver(); return;
@@ -5140,7 +5840,7 @@ const GameEngine = {
         label = g === lp.box ? (lp.solved ? 'FUSE BOX: POWER ON' : lp.hasFuse ? 'UP: PLUG IN THE FUSE' : 'FUSE BOX: FUSE MISSING') : (lp.solved ? 'LIFT LEVER: REPAIRED' : 'UP: PULL THE REMOTE LIFT LEVER');
         lx = g.x + 8; ly = g.floorY - 56; }
       else if (swn && !p.onLift) { label = swn.on ? 'UP: PULL THE DETECTOR SWITCH' : 'DETECTOR SWITCH: OFF'; lx = swn.x + 8; ly = swn.floorY - 58; }
-      else if (sp && !p.onLift) { label = sp.kind === 'chess' ? 'UP: PLAY THE CHESS LOCK' : sp.kind === 'soundmon' ? 'UP: PLAY THE SOUNDMON' : sp.kind === 'protoscreen' ? 'UP: USE THE PROTOCOL COMPUTER' : sp.kind === 'reactor' ? (sp.searched ? null : 'HOLD UP: OVERLOAD REACTOR') : 'UP: USE CONSOLE'; lx = sp.x + (sp.w || 16) / 2; ly = sp.floorY - (sp.kind === 'reactor' ? 72 : 50); }
+      else if (sp && !p.onLift) { label = sp.kind === 'chess' ? 'UP: PLAY THE CHESS LOCK' : sp.kind === 'soundmon' ? 'UP: PLAY THE SOUNDMON' : sp.kind === 'pillman' ? 'UP: PLAY PILLMAN' : sp.kind === 'protoscreen' ? 'UP: USE THE PROTOCOL COMPUTER' : sp.kind === 'reactor' ? (sp.searched ? null : 'HOLD UP: OVERLOAD REACTOR') : 'UP: USE CONSOLE'; lx = sp.x + (sp.w || 16) / 2; ly = sp.floorY - (sp.kind === 'reactor' ? 72 : 50); }
       else if (stp) { label = 'UP/DOWN: STAIRS ' + stp.name + ' TO ROOM ' + stp.to; lx = stp.x + 16; ly = stp.floorY - 50; }
       else if (f && !p.onLift) { label = 'HOLD UP: SEARCH ' + FURN_NAME[f.type]; lx = f.x + f.w / 2; ly = f.floorY - f.h - 12; }
       else if (p.onLift && PlayerController.cab() && !PlayerController.cab().moving) label = 'UP / DOWN: RIDE LIFT' + (Lift.list.length > 1 ? ' ' + PlayerController.cab().label : '');
@@ -5233,6 +5933,33 @@ const GameEngine = {
       const x = s.x, y = s.floorY;
       R(x - 10, y - 4, 36, 4, '#2a2040'); R(x - 6, y - 14, 28, 10, '#4a3a78'); R(x - 6, y - 14, 28, 1, '#8a7ac0');
       SMON_PADS.forEach((P, i) => R(x - 3 + i * 6, y - 11, 4, 4, SoundMon.has(P.id) ? (lit === i ? P.lit : P.base) : '#1a1824'));
+    } else if (s.kind === 'pillman') {                // the big PillMan cabinet in the middle of the game room
+      const solved = this.room.solved, ready = PillMan.ready(), n = this.pillParts.length, cx = 240;
+      const gl = ctx.createRadialGradient(cx, 120, 4, cx, 120, 120); gl.addColorStop(0, 'rgba(255,224,64,' + (0.1 + 0.03 * Math.sin(t * 3)) + ')'); gl.addColorStop(1, 'rgba(255,224,64,0)'); ctx.fillStyle = gl; ctx.fillRect(cx - 120, 0, 240, 240);
+      R(cx - 40, 70, 80, 170, '#1a1240'); R(cx - 40, 70, 4, 170, '#2a1e5a'); R(cx + 36, 70, 4, 170, '#100a28'); R(cx - 40, 70, 80, 2, '#ffe040');
+      R(cx - 34, 74, 68, 16, '#05040c'); outline(cx - 34, 74, 68, 16, ready ? '#ffe040' : '#5a5670');               // marquee
+      drawText('PILLMAN', cx + 6, 79, ready ? (Math.floor(t * 3) % 6 ? '#ffe040' : '#ffffff') : '#6a6680', 1, 'center');
+      if (PillMan.has('HERO')) drawPillHero(cx - 24, 82, 3, ready ? Math.abs(Math.sin(t * 8)) * 3 : 0);
+      R(cx - 32, 94, 64, 58, '#2a2a34'); R(cx - 28, 97, 56, 52, '#000');                                            // monitor
+      if (ready) {
+        const mx = cx - 23, my = 98;                                                                               // the real maze, 2 px per tile
+        for (let r = 0; r < PM_R; r++) for (let c = 0; c < PM_C; c++) {
+          const ch = PM_MAZE[r][c];
+          if (ch === '#') { const edge = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => { const rr = r + dy, cc = c + dx; return rr >= 0 && rr < PM_R && cc >= 0 && cc < PM_C && PM_MAZE[rr][cc] !== '#'; }); if (edge) R(mx + c * 2, my + r * 2, 2, 2, '#3a62ff'); }
+          else if (ch === 'o' && Math.floor(t * 3) % 2) R(mx + c * 2, my + r * 2, 2, 2, '#ffffff');
+        }
+        const ph = Math.floor(t * 7) % 19;                                                                         // attract mode: a chase along the bottom row
+        R(mx + (2 + ph) * 2, my + 23 * 2, 1, 2, '#e8303c'); R(mx + (2 + ph) * 2 + 1, my + 23 * 2, 1, 2, '#ffffff');
+        if (ph > 3) R(mx + (ph - 2) * 2, my + 23 * 2, 2, 2, PM_BOTS[Math.floor(t / 2.7) % 4].col);
+      } else for (let k = 0; k < 40; k++) R(cx - 28 + Math.floor(Math.random() * 54), 97 + Math.floor(Math.random() * 50), 2, 1, Math.random() < 0.5 ? '#3a3a48' : '#1a1a24');
+      for (let y = 97; y < 149; y += 2) R(cx - 28, y, 56, 1, 'rgba(0,0,0,0.25)');
+      R(cx - 38, 154, 76, 12, '#3a3a48'); R(cx - 38, 154, 76, 1, '#6a6a7a');                                       // control panel
+      R(cx - 22, 150, 2, 6, '#c8c8d0'); R(cx - 24, 147, 6, 4, '#e83030'); R(cx + 6, 158, 4, 3, '#ffe040'); R(cx + 14, 158, 4, 3, '#30c8ff');
+      R(cx - 18, 186, 36, 22, '#120c28'); outline(cx - 18, 186, 36, 22, '#3a2a5a');                                  // coin door
+      for (const ox of [-10, 4]) { R(cx + ox, 190, 6, 8, '#2a2a34'); R(cx + ox + 2, 191, 2, 6, ready ? (Math.floor(t * 2) % 2 ? '#ff4040' : '#802020') : '#3a1010'); }
+      const st = PillMan.bonusDone ? 'NO MORE GAMES' : solved ? 'SOLVED' : ready ? 'READY TO PLAY' : 'PARTS ' + n + '/' + PILL_PARTS.length;
+      R(196, 52, 88, 12, '#0a0614'); outline(196, 52, 88, 12, solved ? '#5cff7a' : '#ff3fa0');
+      drawText(st, 240, 55, solved ? '#5cff7a' : ready ? '#ffe040' : '#ff9ad8', 1, 'center');
     } else if (s.kind === 'console') {
       const x = s.x, y = s.floorY;
       R(x - 2, y - 14, 20, 3, '#6a4a2a'); R(x, y - 11, 2, 11, '#4a3220'); R(x + 14, y - 11, 2, 11, '#4a3220');
@@ -5247,7 +5974,7 @@ const GameEngine = {
     if (!d.D1) return k[1] ? 'ENTER SECONDARY PASSWORD ONE AT TERMINAL C1 (P1)' : 'ZONE 1: FIND THE CHESS PIECES (' + G.chessFound.length + '/20), SOLVE ROOM 6';
     if (!d.D2) return 'ZONE 2: FIND THE 6 PROTOCOL NUMBERS (' + G.z2nums.length + '/6), SOLVE ROOM 12';
     if (!d.D3) return k[3] ? 'ENTER SECONDARY PASSWORD THREE AT TERMINAL C3' : 'ZONE 3: FIND THE SOUNDMON PARTS (' + G.smonParts.length + '/' + SMON_PARTS.length + '), PLAY IT IN ROOM 18';
-    if (!d.D4) return k[4] ? 'ENTER SECONDARY PASSWORD FOUR AT TERMINAL C4' : 'ZONE 4: FIND THE FRAGMENTS (' + G.clueCount[4] + '/5), ROOM 24';
+    if (!d.D4) return k[4] ? 'ENTER SECONDARY PASSWORD FOUR AT TERMINAL C4' : 'ZONE 4: FIND THE PILLMAN PARTS (' + G.pillParts.length + '/' + PILL_PARTS.length + '), WIN IT IN ROOM 24';
     if (!k.master) return 'COMPLETE ALL 30 ROOMS FOR THE MASTER PASSWORD (' + WorldManager.completedCount() + '/30)';
     if (!G.finalOpen) return 'ENTER THE MASTER PASSWORD AT FINAL ROOM 31 (P4)';
     return 'FINAL ROOM 31: STOP PROFESSOR CORASSA!';
@@ -5383,7 +6110,7 @@ const GameEngine = {
 GameEngine.drawDecor = function (room) {
   const D = room.decor; if (!D) return;
   const t = this.t;
-  if (D.theme === 'lab' || D.theme === 'music') return drawZoneDecorLive(D, t);
+  if (D.theme === 'lab' || D.theme === 'music' || D.theme === 'arcade') return drawZoneDecorLive(D, t);
   const hand = (cx, cy, len, ang, col) => pxLine({ x: cx, y: cy }, { x: cx + Math.cos(ang) * len, y: cy + Math.sin(ang) * len }, col, 1);
   if (D.theme === 'access') {
     if (D.here && Math.floor(t * 2) % 2) { R(D.here.x - 2, D.here.y - 1, 4, 4, '#ff2020'); ctx.globalAlpha = 0.4; R(D.here.x - 4, D.here.y - 3, 8, 8, '#ff2020'); ctx.globalAlpha = 1; }
@@ -5444,8 +6171,8 @@ function renderModernBG(room) {
   const T = room.tiles, tint = MODERN_TINT[room.zone] || MODERN_TINT[2];
   const sol = (cc, rr) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && T[rr][cc] === 1;
   const M = room.modern = { windows: [], beams: [], drips: [] };
-  const themed = room.zone === 2 || room.zone === 3;       // zones 2 and 3 keep their own ambience in this style too
-  if (themed) (room.zone === 2 ? drawZone2Decor : drawZone3Decor)(g, room, Rn); else {
+  const themed = room.zone >= 2 && room.zone <= 4;       // zones 2, 3 and 4 keep their own ambience in this style too
+  if (themed) ({ 2: drawZone2Decor, 3: drawZone3Decor, 4: drawZone4Decor })[room.zone](g, room, Rn); else {
   // 1. stone block wall with slits, cracks and damp stains
   R(0, 0, W, ROOM_H, '#151c1d', g);
   const stone = ['#2a3434', '#263030', '#2e3838', '#232c2c', '#2b3331'];
