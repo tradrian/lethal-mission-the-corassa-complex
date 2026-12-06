@@ -1,7 +1,7 @@
 # LETHAL MISSION: THE CORASSA COMPLEX — Estado del juego
 
 Documento de referencia para retomar el desarrollo en futuras sesiones. Refleja el código de `main`
-tras los PRs 1–8 (diciembre 2026). Todo el texto **dentro del juego** está en inglés; este documento
+tras los PRs 1–8 más la zona 4 arcade (diciembre 2026). Todo el texto **dentro del juego** está en inglés; este documento
 está en español.
 
 > Si algo de aquí contradice al código, manda el código: `index.html` es la única fuente de verdad.
@@ -83,7 +83,7 @@ izado (`CLIMBING`), descolgarse con S, soltarse con S. Colgado de un saliente, l
   - P3: A5 (abajo) ↔ VWT
   - P4: A5 → puerta de la sala 30 → C4/D4 → **puerta final de la sala 31**
 - **Escaleras**: 5↔6 (L1), 11↔12 (L3), 13↔15 (L2).
-- Salas "de razonamiento" (`REASONING`): **6** ajedrez, **12** protocolo, **18** SoundMON, **24** consola de descifrado.
+- Salas "de razonamiento" (`REASONING`): **6** ajedrez, **12** protocolo, **18** SoundMON, **24** PillMan.
 
 ### Sala completada
 Una sala cuenta como completada cuando **todos sus muebles están registrados** y, si es de razonamiento,
@@ -134,9 +134,24 @@ Una sala cuenta como completada cuando **todos sus muebles están registrados** 
   Un fallo reinicia esa secuencia con un patrón nuevo (*"Wrong note, Mr. Swift."*).
 - Recompensa: **KEY THREE = `CAPUT DRACONIS`** → terminal **C3** abre **D3**.
 
-### Zona 4 — Salas 19–24 · Sin ambientación propia todavía
-- Paleta genérica. Salas 19–23 esconden 5 **DATA FRAGMENTS** con las letras `SW` `OR` `DF` `IS` `H`.
-- **Sala 24 — Decryption Console**: con los 5 fragmentos se introduce **KEY FOUR = `SWORDFISH`** → C4 abre D4.
+### Zona 4 — Salas 19–24 · Sala de juegos (arcade)
+- Ambientación (`ZONE4_PAL`, `ZONE4_THEME`, `drawZone4Decor`, visible en ambos estilos): 19 Pinball Alley, 20 Video Arcade,
+  21 Snack Lounge, 22 High Score Hall, 23 Retro Corner. Pared violeta oscura con un tubo de neón por nivel; como mucho una pieza
+  de pared por nivel (letrero de neón, póster de juego enmarcado o marcador de puntuaciones sin texto).
+  Muebles propios (`ZONE_FURN[4]`): máquinas arcade genéricas (sin marca, pantalla variable), flippers (`PINBALL`),
+  máquinas de gaseosas (`SODA`), sillones (`ARMCHAIR`), sofá, jukebox, máquina expendedora…
+- Salas 19–23 esconden los **12 componentes de PillMan** (`PILL_PARTS`): la tarjeta del creador ("THE ARCADE INVENTOR", silueta
+  genérica), la foto de la pantalla, la foto de la pizza sin una porción, el héroe PillMan, 4 pastillas de poder
+  (roja, azul, negra, blanca) y 4 frutas (cereza, plátano, frutilla, manzana).
+- **Sala 24 — Game Room**: máquina PillMan (`PillMan`, `PILLMAN_VIEW`). Sin las 12 piezas está "OUT OF ORDER".
+  Juego original del género laberinto: laberinto propio de 23×25 (`PM_MAZE`), héroe cápsula roja/blanca que se abre para
+  comer, 4 robots perseguidores con IA distinta (VOLT persigue, VENOM embosca 4 casillas por delante, CHROME merodea y se
+  fija si estás cerca, RUST vigila la pastilla de poder más cercana a ti), modos dispersión/persecución, pastillas de colores
+  que asustan a los robots 6 s, frutas de bonificación a los 50/110/170/230 puntos, READY!, 3 vidas, sonidos y jingle propios.
+  **Ganar = limpiar el laberinto entero**. Perder las 3 vidas: *"Game over, Mr. Swift."* y se vuelve a empezar (sin penalización).
+- Recompensa: **KEY FOUR = `SWORDFISH`** → terminal **C4** abre **D4**.
+- Decisión de diseño: por derechos de autor no se recrea Pac-Man (ni su laberinto, ni el comecocos amarillo, ni los fantasmas
+  con sus nombres/colores, ni la música). La tarjeta del creador no lleva cara ni nombre real.
 
 ### Zona 5 — Salas 25–30 · Sin ambientación propia todavía
 - Paleta genérica. Sin puzle propio: hay que completar sus salas (registrar todos los muebles) para el 30/30.
@@ -194,7 +209,7 @@ Solo para el periodo de desarrollo. Se escriben durante la partida:
 |---|---|
 | `peter` | 40 s: reloj congelado, sin penalización por muerte, y la terminal de sala siempre desactiva robots. Volver a escribirlo lo apaga |
 | `zz1` … `zz5` | Saltar a la primera sala de esa zona (1, 7, 13, 19, 25) |
-| `t1` / `t2` / `t3` | Saltar a la sala 6 / 12 / 18 con todo lo necesario (20 piezas / 6 números / SoundMON sin piezas) |
+| `t1` / `t2` / `t3` / `t4` | Saltar a la sala 6 / 12 / 18 / 24 con todo lo necesario (20 piezas / 6 números / SoundMON sin piezas / PillMan sin piezas) |
 | `robots` | Apaga robots, trampas de pinchos y fosos electrificados hasta volver a escribirlo |
 
 **Interruptor único**: `const DEV_CHEATS = true;` (cerca de la línea 147). Ponerlo a `false` desactiva todo.
@@ -204,7 +219,7 @@ Para limpiarlo del todo antes de publicar, borrar el bloque `DevCheat` y cada l�
 
 ## 10. Pendiente / ideas
 
-- **Ambientación de las zonas 4 y 5** (aún genéricas). Regla de Adrián: cada zona tiene un look propio compartido por todas sus salas.
+- **Ambientación de la zona 5** (aún genérica). Regla de Adrián: cada zona tiene un look propio compartido por todas sus salas.
 - Puzle propio para la zona 5 (ahora solo "completar salas").
 - Que la decoración de la zona 1 se vea también en estilo MODERN (hoy solo en CLASSIC).
 - Antes de publicar: `TIME_SCALE = 5`, `DEV_CHEATS = false` (o quitar el código de trucos).
