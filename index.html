@@ -3694,12 +3694,32 @@ const PillMan = {
     left.sort((a, z) => (Math.abs(a.c - h.c) + Math.abs(a.r - h.r)) - (Math.abs(z.c - h.c) + Math.abs(z.r - h.r)));
     return Math.abs(b.c - left[0].c) + Math.abs(b.r - left[0].r) <= 2 ? { c: h.c, r: h.r } : left[0];
   },
+  // shortest-path distances to the house door (BFS), so eaten chasers always find their way home
+  homeDist() {
+    if (this.hd) return this.hd;
+    const D = PM_MAZE.map(row => row.split('').map(() => 1e9)), q = [[PM_DOOR_OUT.c, PM_DOOR_OUT.r]];
+    D[PM_DOOR_OUT.r][PM_DOOR_OUT.c] = 0;
+    while (q.length) {
+      const [c, r] = q.shift();
+      for (let d = 0; d < 4; d++) {
+        const nc = ((c + PM_DX[d]) % PM_C + PM_C) % PM_C, nr = r + PM_DY[d];
+        if (nr < 0 || nr >= PM_R || PM_MAZE[nr][nc] === '#' || PM_MAZE[nr][nc] === '-' || D[nr][nc] <= D[r][c] + 1) continue;
+        D[nr][nc] = D[r][c] + 1; q.push([nc, nr]);
+      }
+    }
+    return (this.hd = D);
+  },
   botTurn(b) {
+    if (b.state === 'eaten') {                     // eyes: follow the shortest path home (turning back is allowed)
+      const D = this.homeDist(); let best = -1, bd = 1e9;
+      for (let d = 0; d < 4; d++) { const nc = this.wrap(b.c + PM_DX[d]), nr = b.r + PM_DY[d]; if (this.wall(nc, nr)) continue; if (D[nr][nc] < bd) { bd = D[nr][nc]; best = d; } }
+      if (best >= 0) b.dir = best; return;
+    }
     const back = (b.dir + 2) % 4, opts = [];
     for (let d = 0; d < 4; d++) if (d !== back && !this.wall(b.c + PM_DX[d], b.r + PM_DY[d])) opts.push(d);
     if (!opts.length) { b.dir = back; return; }
     if (b.fright) { b.dir = opts[Math.floor(Math.random() * opts.length)]; return; }
-    const T = b.state === 'eaten' ? PM_DOOR_OUT : this.target(b);
+    const T = this.target(b);
     let best = opts[0], bd = 1e9;
     for (const d of opts) { const dx = b.c + PM_DX[d] - T.c, dy = b.r + PM_DY[d] - T.r, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = d; } }
     b.dir = best;
