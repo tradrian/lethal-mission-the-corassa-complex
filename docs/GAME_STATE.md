@@ -150,6 +150,12 @@ Una sala cuenta como completada cuando **todos sus muebles están registrados** 
   que asustan a los robots 6 s, frutas de bonificación a los 50/110/170/230 puntos, READY!, 3 vidas, sonidos y jingle propios.
   **Ganar = limpiar el laberinto entero**. Perder las 3 vidas: *"Game over, Mr. Swift."* y se vuelve a empezar (sin penalización).
 - Recompensa: **KEY FOUR = `SWORDFISH`** → terminal **C4** abre **D4**.
+- **Nivel 2 opcional** (`PM_L2`): tras ganar el nivel 1 el jugador puede seguir. Robots más rápidos y más listos (menos dispersión,
+  susto de 3,5 s). Cuando PillMan se ha comido 3 pastillas de poder, VOLT (el robot rosa) carga y lanza rayos cortos (4 casillas)
+  en línea recta que matan a PillMan. Si pierde, puede reintentar el nivel 2. Si lo gana: **+1 hora** en el reloj de la misión,
+  voz femenina de ordenador ("Level two completed. One extra hour... Proceed to zone five") y la máquina ya no admite más partidas.
+- El laberinto de PillMan es propio (simple, bloques grandes, pasillos rectos). Adrián pidió el plano exacto del original y se le
+  explicó que no se puede copiar por derechos de autor.
 - Decisión de diseño: por derechos de autor no se recrea Pac-Man (ni su laberinto, ni el comecocos amarillo, ni los fantasmas
   con sus nombres/colores, ni la música). La tarjeta del creador no lleva cara ni nombre real.
 

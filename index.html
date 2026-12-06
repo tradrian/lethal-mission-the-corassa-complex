@@ -3549,7 +3549,7 @@ const PM_PILLS = [{ c: 1, r: 1, id: 'PR' }, { c: 21, r: 1, id: 'PB' }, { c: 1, r
 const PM_FRUITS = [{ id: 'CHERRY', at: 50, pts: 100 }, { id: 'STRAWBERRY', at: 110, pts: 300 }, { id: 'BANANA', at: 170, pts: 500 }, { id: 'APPLE', at: 230, pts: 700 }];
 // four chaser robots, each with its own hunting rule (see PillMan.target)
 const PM_BOTS = [
-  { name: 'VOLT', col: '#a35cff', lit: '#d8b8ff', corner: { c: 22, r: -3 }, rule: 'hunter' },
+  { name: 'VOLT', col: '#ff5ad0', lit: '#ffc0f0', corner: { c: 22, r: -3 }, rule: 'hunter' },
   { name: 'VENOM', col: '#3fd04e', lit: '#b0ffb8', corner: { c: 0, r: -3 }, rule: 'ambush' },
   { name: 'CHROME', col: '#c4ccd8', lit: '#ffffff', corner: { c: 22, r: 27 }, rule: 'prowler' },
   { name: 'RUST', col: '#c06a34', lit: '#ffb890', corner: { c: 0, r: 27 }, rule: 'guard' }
@@ -3557,26 +3557,30 @@ const PM_BOTS = [
 const PM_SPEED = { hero: 6.6, bot: 6.1, fright: 3.6, tunnel: 3.2, eyes: 13, house: 3.5 };   // tiles per second
 const PM_MODES = [['scatter', 7], ['chase', 20], ['scatter', 7], ['chase', 20], ['scatter', 5], ['chase', 1e9]];
 const PM_FRIGHT = 6, PM_LIVES = 3;
+// level 2 (optional, after KEY FOUR): faster, sharper chasers; VOLT (the pink one) fires short rays once 3 power pills are eaten.
+// Beating it adds one hour to the mission clock, then the cabinet takes no more games.
+const PM_L2 = { bot: 7.0, fright: 4.0, tunnel: 3.6, frightTime: 3.5, modes: [['scatter', 4], ['chase', 30], ['scatter', 3], ['chase', 1e9]], prowl: 11, rayPills: 3, rayLen: 4, bonus: 3600 };
 
 const PillMan = {
-  mode: 'idle', free: false, msg: null, hi: 0, t: 0, flash: 0, wallsCv: null, cells: null,
-  resetAll() { this.mode = 'idle'; this.free = false; this.msg = null; },
+  mode: 'idle', free: false, msg: null, hi: 0, t: 0, flash: 0, wallsCv: null, cells: null, level: 1, bonusDone: false, ray: null, rayCd: 0, pillsEaten: 0,
+  resetAll() { this.mode = 'idle'; this.free = false; this.msg = null; this.level = 1; this.bonusDone = false; },
   missing() { return PILL_PARTS.length - GameEngine.pillParts.length; },
   ready() { return this.free || this.missing() <= 0; },
   has(id) { return this.free || GameEngine.pillParts.includes(id); },
   say(text, c) { this.msg = { text, c: c || '#ffe040' }; },
   open() {
     GameEngine.state = 'PILLMAN_VIEW'; AudioManager.termOn();
+    if (this.bonusDone) { this.mode = 'locked'; this.say('NO MORE GAMES: YOU BEAT LEVEL 2. GO TO ZONE 5 TO CONTINUE.', '#8affa0'); this.newBoard(); return; }
     if (!this.ready()) { this.mode = 'off'; this.say('OUT OF ORDER - ' + this.missing() + ' PARTS MISSING. SEARCH ROOMS 19 TO 23.', '#ff9ad8'); }
-    else { this.mode = 'idle'; this.say(GameEngine.room.solved ? 'PILLMAN BEATEN - KEY FOUR ISSUED. PRESS START TO PLAY FOR FUN.' : 'ALL PARTS INSTALLED. CLEAR THE MAZE TO WIN. PRESS START!', '#ffe040'); }
+    else { this.mode = 'idle'; this.say(GameEngine.room.solved ? 'KEY FOUR ISSUED. PRESS START FOR LEVEL 2: BEAT IT TO WIN ONE EXTRA HOUR!' : 'ALL PARTS INSTALLED. CLEAR THE MAZE TO WIN. PRESS START!', '#ffe040'); }
     this.newBoard();
   },
-  close() { this.mode = this.ready() ? 'idle' : 'off'; GameEngine.state = 'PLAYING'; AudioManager.click(); },
+  close() { this.mode = this.bonusDone ? 'locked' : this.ready() ? 'idle' : 'off'; GameEngine.state = 'PLAYING'; AudioManager.click(); },
   /* ---------- board ---------- */
   newBoard() {
     this.cells = PM_MAZE.map(row => row.split(''));
     this.dots = 0; for (const row of this.cells) for (const ch of row) if (ch === '.' || ch === 'o') this.dots++;
-    this.eaten = 0; this.score = 0; this.lives = PM_LIVES; this.fruitsShown = 0; this.fruit = null; this.fruitsEaten = [];
+    this.eaten = 0; this.score = 0; this.lives = PM_LIVES; this.pillsEaten = 0; this.fruitsShown = 0; this.fruit = null; this.fruitsEaten = [];
     this.resetActors();
   },
   resetActors() {
@@ -3585,14 +3589,16 @@ const PillMan = {
       i, B, state: i === 0 ? 'active' : 'house', c: PM_DOOR_OUT.c, r: PM_DOOR_OUT.r, p: 0, dir: 1, fright: false,
       x: i === 0 ? PM_DOOR_OUT.c * PM_T + 5 : (9 + i) * PM_T + 5, y: i === 0 ? PM_DOOR_OUT.r * PM_T + 5 : 12 * PM_T, release: [0, 1, 6, 12][i], bob: i
     }));
-    this.playT = 0; this.modeIx = 0; this.modeT = PM_MODES[0][1]; this.frightT = 0; this.combo = 0; this.sirenT = 0; this.pops = [];
+    this.playT = 0; this.modeIx = 0; this.modeT = this.modes()[0][1]; this.ray = null; this.rayCd = 2; this.frightT = 0; this.combo = 0; this.sirenT = 0; this.pops = [];
   },
   wall(c, r) { if (r < 0 || r >= PM_R) return true; c = ((c % PM_C) + PM_C) % PM_C; const ch = this.cells[r][c]; return ch === '#' || ch === '-'; },
   wrap(c) { return ((c % PM_C) + PM_C) % PM_C; },
   pos(e) { return { x: (e.c + PM_DX[e.dir < 0 ? 0 : e.dir] * (e.dir < 0 ? 0 : e.p)) * PM_T + 5, y: (e.r + PM_DY[e.dir < 0 ? 0 : e.dir] * (e.dir < 0 ? 0 : e.p)) * PM_T + 5 }; },
   /* ---------- game flow ---------- */
+  modes() { return this.level === 2 ? PM_L2.modes : PM_MODES; },
   start() {
-    this.newBoard(); this.mode = 'ready'; this.t = 4.2; this.say('GET READY!', '#ffe040');
+    this.level = GameEngine.room.solved ? 2 : 1;
+    this.newBoard(); this.mode = 'ready'; this.t = 4.2; this.say(this.level === 2 ? 'LEVEL 2 - THE CHASERS ARE FASTER. WATCH OUT FOR VOLT\'S RAYS!' : 'GET READY!', this.level === 2 ? '#ff9ad8' : '#ffe040');
     this.jingle();
   },
   update(dt) {
@@ -3606,9 +3612,9 @@ const PillMan = {
     for (let d = 0; d < 4; d++) if (Input.wasPressed(...dirKeys[d])) this.hero.want = d;
     if (held.length === 1) this.hero.want = held[0];
     switch (this.mode) {
-      case 'off': return;
+      case 'off': case 'locked': return;
       case 'idle': if (Input.wasPressed('Enter', 'Space')) this.start(); return;
-      case 'ready': this.t -= dt; if (this.t <= 0) { this.mode = 'play'; this.say('CLEAR EVERY DOT. EAT A POWER PILL TO TURN THE TABLES!', '#9fd0ff'); } return;
+      case 'ready': this.t -= dt; if (this.t <= 0) { this.mode = 'play'; this.say(this.level === 2 ? 'LEVEL 2: CLEAR IT FOR +1 HOUR. AFTER 3 POWER PILLS, VOLT FIRES RAYS!' : 'CLEAR EVERY DOT. EAT A POWER PILL TO TURN THE TABLES!', '#9fd0ff'); } return;
       case 'freeze': this.t -= dt; if (this.t <= 0) this.mode = 'play'; return;
       case 'dying': this.t -= dt; if (this.t <= 0) this.afterDeath(); return;
       case 'clear': this.t -= dt; if (Math.floor(this.t * 4) !== Math.floor((this.t + dt) * 4)) this.flash = 0.12; if (this.t <= 0) this.win(); return;
@@ -3620,7 +3626,7 @@ const PillMan = {
     this.playT += dt;
     // scatter / chase rhythm (paused while the chasers are frightened)
     if (this.frightT > 0) { this.frightT -= dt; if (this.frightT <= 0) { this.bots.forEach(b => b.fright = false); this.combo = 0; } }
-    else { this.modeT -= dt; if (this.modeT <= 0 && this.modeIx < PM_MODES.length - 1) { this.modeIx++; this.modeT = PM_MODES[this.modeIx][1]; this.reverseAll(); } }
+    else { const M = this.modes(); this.modeT -= dt; if (this.modeT <= 0 && this.modeIx < M.length - 1) { this.modeIx++; this.modeT = M[this.modeIx][1]; this.reverseAll(); } }
     // hero
     const h = this.hero;
     if (h.dir >= 0 && h.want === (h.dir + 2) % 4 && h.p > 0) { h.c = this.wrap(h.c + PM_DX[h.dir]); h.r += PM_DY[h.dir]; h.dir = h.want; h.p = 1 - h.p; h.face = h.dir; }
@@ -3629,6 +3635,7 @@ const PillMan = {
     if (this.mode !== 'play') return;
     // chasers
     for (const b of this.bots) this.botStep(b, dt);
+    if (this.level === 2) { this.updateRay(dt); if (this.mode !== 'play') return; }
     // fruit timer
     if (this.fruit) { this.fruit.t -= dt; if (this.fruit.t <= 0) this.fruit = null; }
     this.collide();
@@ -3660,7 +3667,8 @@ const PillMan = {
     if (ch === '.') { this.cells[h.r][h.c] = ' '; this.score += 10; this.ate(); this.dotK = !this.dotK; AudioManager.tone('square', this.dotK ? 620 : 470, this.dotK ? 480 : 360, 0.055, 0.045); }
     else if (ch === 'o') {
       this.cells[h.r][h.c] = ' '; this.score += 50; this.ate();
-      this.frightT = PM_FRIGHT; this.combo = 0;
+      this.frightT = this.level === 2 ? PM_L2.frightTime : PM_FRIGHT; this.combo = 0; this.pillsEaten++;
+      if (this.level === 2 && this.pillsEaten === PM_L2.rayPills) this.pops.push({ x: 115, y: 140, s: 'VOLT RAYS ON!', t: 2.2, c: '#ff5ad0' });
       for (const b of this.bots) if (b.state !== 'eaten') b.fright = true;
       this.reverseAll();
       AudioManager.tone('sawtooth', 160, 640, 0.35, 0.07); AudioManager.tone('square', 640, 160, 0.35, 0.04, 0.1);
@@ -3680,11 +3688,11 @@ const PillMan = {
   // where each chaser is heading when it is hunting
   target(b) {
     const h = this.hero, B = b.B, hd = h.dir >= 0 ? h.dir : h.face;
-    if (PM_MODES[this.modeIx][0] === 'scatter') return B.corner;
+    if (this.modes()[this.modeIx][0] === 'scatter') return B.corner;
     if (B.rule === 'hunter') return { c: h.c, r: h.r };                                          // VOLT: straight at the hero
     if (B.rule === 'ambush') return { c: h.c + PM_DX[hd] * 4, r: h.r + PM_DY[hd] * 4 };           // VENOM: cuts in 4 tiles ahead
     if (B.rule === 'prowler') {                                                                   // CHROME: roams, locks on when close
-      if (Math.abs(b.c - h.c) + Math.abs(b.r - h.r) <= 7) return { c: h.c, r: h.r };
+      if (Math.abs(b.c - h.c) + Math.abs(b.r - h.r) <= (this.level === 2 ? PM_L2.prowl : 7)) return { c: h.c, r: h.r };
       if (!b.roam || this.playT > b.roamT) { b.roam = { c: 1 + Math.floor(Math.random() * 21), r: 1 + Math.floor(Math.random() * 23) }; b.roamT = this.playT + 4; }
       return b.roam;
     }
@@ -3743,9 +3751,33 @@ const PillMan = {
       return;
     }
     const tun = b.r === PM_TUNNEL_ROW && (b.c < 3 || b.c > 19);
-    const v = b.state === 'eaten' ? PM_SPEED.eyes : tun ? PM_SPEED.tunnel : b.fright ? PM_SPEED.fright : PM_SPEED.bot * (b.i === 0 && this.dots - this.eaten < 30 ? 1.08 : 1);
+    const L2 = this.level === 2;
+    const v = b.state === 'eaten' ? PM_SPEED.eyes : tun ? (L2 ? PM_L2.tunnel : PM_SPEED.tunnel) : b.fright ? (L2 ? PM_L2.fright : PM_SPEED.fright) : (L2 ? PM_L2.bot : PM_SPEED.bot) * (b.i === 0 && this.dots - this.eaten < 30 ? 1.08 : 1);
     this.advance(b, v * dt, e => this.botTurn(e), e => { if (e.state === 'eaten' && e.c === PM_DOOR_OUT.c && e.r === PM_DOOR_OUT.r) { e.state = 'enter'; e.x = doorX; e.y = outY; e.dir = 2; } });
     if (b.state === 'active' || b.state === 'eaten') { const P = this.pos(b); b.x = P.x; b.y = P.y; }
+  },
+  // level 2: VOLT charges and fires a short ray along a row or column when the hero is in line and close
+  rayTiles(c, r, dir) { const out = []; for (let k = 1; k <= PM_L2.rayLen; k++) { const cc = this.wrap(c + PM_DX[dir] * k), rr = r + PM_DY[dir] * k; if (this.wall(cc, rr)) break; out.push([cc, rr]); } return out; },
+  updateRay(dt) {
+    const v = this.bots[0], h = this.hero, R_ = this.ray;
+    if (R_) {
+      R_.t -= dt;
+      if (R_.phase === 'charge' && R_.t <= 0) {
+        if (v.state !== 'active' || v.fright) { this.ray = null; return; }
+        R_.phase = 'fire'; R_.t = 0.45; R_.c = v.c; R_.r = v.r; R_.tiles = this.rayTiles(v.c, v.r, R_.dir);
+        AudioManager.noise(0.4, 0.12, 'bandpass', 3200, 2, 0, 600); AudioManager.tone('sawtooth', 1800, 300, 0.35, 0.06);
+      }
+      if (R_.phase === 'fire') {
+        if (R_.tiles.some(([c, r]) => c === h.c && r === h.r) || (R_.c === h.c && R_.r === h.r)) { this.ray = null; this.rayCd = 2.4; this.die(); return; }
+        if (R_.t <= 0) { this.ray = null; this.rayCd = 2.4; }
+      }
+      return;
+    }
+    if (this.rayCd > 0) { this.rayCd -= dt; return; }
+    if (this.pillsEaten < PM_L2.rayPills || v.state !== 'active' || v.fright) return;
+    for (let d = 0; d < 4; d++) if (this.rayTiles(v.c, v.r, d).some(([c, r]) => c === h.c && r === h.r)) {
+      this.ray = { phase: 'charge', t: 0.4, dir: d }; AudioManager.tone('square', 300, 1400, 0.38, 0.04); return;
+    }
   },
   collide() {
     const H = this.pos(this.hero);
@@ -3782,8 +3814,14 @@ const PillMan = {
   win() {
     this.hi = Math.max(this.hi, this.score);
     this.mode = 'idle'; this.newBoard();
-    if (!GameEngine.room.solved) { this.say('YOU BEAT PILLMAN! THE ROOM 24 LOCK IS SOLVED.', '#8affa0'); GameEngine.onPillmanSolved(); }
-    else this.say('MAZE CLEARED AGAIN! PRESS START TO PLAY ONCE MORE.', '#8affa0');
+    if (this.level === 1) { this.say('YOU WON! KEY FOUR IS YOURS. START: LEVEL 2 (+1 HOUR)   ESC: LEAVE', '#8affa0'); GameEngine.onPillmanSolved(); return; }
+    // level 2 beaten: one extra hour, then the cabinet takes no more games
+    this.bonusDone = true; this.mode = 'locked';
+    this.say('LEVEL 2 COMPLETED! ONE EXTRA HOUR ADDED. GO TO ZONE 5 TO CONTINUE.', '#8affa0');
+    GameEngine.time += PM_L2.bonus;
+    GameEngine.notify('PILLMAN LEVEL 2 COMPLETED: +1 HOUR ON THE MISSION CLOCK!', '#8affa0', 6);
+    AudioManager.puzzleDone();
+    setTimeout(() => AudioManager.speakComputer(['Level two completed.', 'One extra hour has been added to your mission time.', 'Proceed to zone five to continue.']), 900);
   },
   // original 8-bit intro tune: rising arpeggios in C (square lead, triangle bass)
   jingle() {
@@ -3924,7 +3962,7 @@ PillMan.draw = function () {
     }
   }
   if (this.fruit) drawPillPart(this.fruit.id, OX + PM_FRUIT_AT.c * PM_T + 5, OY + PM_FRUIT_AT.r * PM_T + 5);
-  if (live && this.mode !== 'clear' && this.mode !== 'over') {
+  if (live && this.mode !== 'clear' && this.mode !== 'over' && this.mode !== 'locked') {
     if (this.mode !== 'dying' || this.t > 1.7) for (const b of this.bots) {
       for (const k of [0, -PM_C * PM_T, PM_C * PM_T]) drawPillBot(OX + b.x + k, OY + b.y, b, t, this.frightT);
     }
@@ -3935,10 +3973,25 @@ PillMan.draw = function () {
     } else if (this.has('HERO')) { for (const k of [0, -PM_C * PM_T, PM_C * PM_T]) drawPillHero(OX + P.x + k, OY + P.y, h.face, h.gap); }
     else { ctx.globalAlpha = 0.5; outline(OX + P.x - 6, OY + P.y - 4, 13, 9, '#8a8aa0'); ctx.globalAlpha = 1; }
   }
+  if (this.ray && this.mode === 'play') {
+    const v = this.bots[0], R_ = this.ray;
+    if (R_.phase === 'charge') { for (let k = 0; k < 6; k++) { const a = t * 20 + k; R(OX + v.x + Math.cos(a) * 8, OY + v.y + Math.sin(a) * 8, 1, 1, k % 2 ? '#ffffff' : '#ff5ad0'); } }
+    else {
+      let px = OX + R_.c * PM_T + 5, py = OY + R_.r * PM_T + 5;
+      for (const [c, r] of R_.tiles) {
+        const nx = OX + c * PM_T + 5, ny = OY + r * PM_T + 5, j = (Math.random() - 0.5) * 4;
+        if (Math.abs(nx - px) > PM_T * 2) { px = nx; py = ny; continue; }      // wrapped through the tunnel
+        ctx.globalAlpha = 0.35; R(Math.min(px, nx) - 2, Math.min(py, ny) - 2, Math.abs(nx - px) + 5, Math.abs(ny - py) + 5, '#ff5ad0'); ctx.globalAlpha = 1;
+        pxLine({ x: px, y: py + (PM_DY[R_.dir] ? 0 : j) }, { x: nx + (PM_DX[R_.dir] ? 0 : j), y: ny }, '#ffffff', 1);
+        px = nx; py = ny;
+      }
+    }
+  }
   for (const p of this.pops) drawText(p.s, OX + p.x, OY + p.y - 4 - (1.6 - p.t) * 6, p.c, 1, 'center');
   ctx.restore();
   if (this.mode === 'ready' || this.mode === 'idle') drawText('READY!', OX + PM_FRUIT_AT.c * PM_T + 5, OY + PM_FRUIT_AT.r * PM_T - 2, '#ffe040', 2, 'center');
   if (this.mode === 'over') drawText('GAME  OVER', OX + PM_FRUIT_AT.c * PM_T + 5, OY + PM_FRUIT_AT.r * PM_T - 2, '#ff3040', 2, 'center');
+  if (this.mode === 'locked') { R(OX + 30, OY + 118, 170, 24, 'rgba(0,0,0,0.85)'); outline(OX + 30, OY + 118, 170, 24, '#5cff7a'); drawText('NO MORE GAMES', OX + 115, OY + 122, '#8affa0', 1, 'center'); drawText('GO TO ZONE 5', OX + 115, OY + 132, '#ffd34a', 1, 'center'); }
   if (this.mode === 'off') { R(OX + 40, OY + 118, 150, 24, 'rgba(0,0,0,0.85)'); outline(OX + 40, OY + 118, 150, 24, '#ff5ab4'); drawText('OUT OF ORDER', OX + 115, OY + 122, '#ff9ad8', 1, 'center'); drawText(this.missing() + ' PARTS MISSING', OX + 115, OY + 132, '#ffd34a', 1, 'center'); }
   for (let y = OY; y < OY + PM_R * PM_T; y += 2) R(OX, y, PM_C * PM_T, 1, 'rgba(0,0,0,0.16)');   // CRT scanlines
   // left panel: parts installed
@@ -3966,7 +4019,7 @@ PillMan.draw = function () {
   const canStart = this.mode === 'idle';
   R(370, 237, 100, 14, canStart ? '#1a3a1a' : '#141420'); outline(370, 237, 100, 14, canStart ? '#5cff7a' : '#3a3650'); drawText('START', 420, 241, canStart ? '#8affa0' : '#5a5670', 1, 'center');
   R(370, 257, 100, 14, '#2a1020'); outline(370, 257, 100, 14, '#ff8080'); drawText('LEAVE', 420, 261, '#ff9090', 1, 'center');
-  drawText('PILLMAN', 60, 270, '#ffe040', 1, 'center');
+  drawText('PILLMAN  LV ' + (this.mode === 'idle' && GameEngine.room.solved && !this.bonusDone ? 2 : this.level), 60, 270, '#ffe040', 1, 'center');
 };
 
 /* ----- room 24: the game room (pixel background, rendered once) ----- */
@@ -5904,7 +5957,7 @@ const GameEngine = {
       R(cx - 22, 150, 2, 6, '#c8c8d0'); R(cx - 24, 147, 6, 4, '#e83030'); R(cx + 6, 158, 4, 3, '#ffe040'); R(cx + 14, 158, 4, 3, '#30c8ff');
       R(cx - 18, 186, 36, 22, '#120c28'); outline(cx - 18, 186, 36, 22, '#3a2a5a');                                  // coin door
       for (const ox of [-10, 4]) { R(cx + ox, 190, 6, 8, '#2a2a34'); R(cx + ox + 2, 191, 2, 6, ready ? (Math.floor(t * 2) % 2 ? '#ff4040' : '#802020') : '#3a1010'); }
-      const st = solved ? 'SOLVED' : ready ? 'READY TO PLAY' : 'PARTS ' + n + '/' + PILL_PARTS.length;
+      const st = PillMan.bonusDone ? 'NO MORE GAMES' : solved ? 'SOLVED' : ready ? 'READY TO PLAY' : 'PARTS ' + n + '/' + PILL_PARTS.length;
       R(196, 52, 88, 12, '#0a0614'); outline(196, 52, 88, 12, solved ? '#5cff7a' : '#ff3fa0');
       drawText(st, 240, 55, solved ? '#5cff7a' : ready ? '#ffe040' : '#ff9ad8', 1, 'center');
     } else if (s.kind === 'console') {
