@@ -44,6 +44,7 @@ const STOPS = LEVEL_ROWS.map(r => r * TS);      // lift stops (feet y) [240,176,
 const SHAFT_X = 14 * TS, SHAFT_W = 2 * TS;      // tubular lift shaft
 const TIME_TOTAL = 6 * 3600, TIME_SCALE = 1, PENALTY = 600;   // DEVELOPMENT MODE: real time (set TIME_SCALE = 5 for the release)
 const PW = 5, PH = 28, HANG_OFF = 31;
+const ROLL_H = 14, ROLL_TIME = 0.5, ROLL_SPEED = 120;   // ground roll (forward + down): low hitbox to slip under flying drones
 const RUN_SPEED = 100, WALK_SPEED = 34, ACCEL = 520, DECEL = 650, AIR_ACC = 170;
 const GRAV = 1000, MAXFALL = 430;
 const JUMP_RUN_VY = -200, JUMP_RUN_VX = 150, JUMP_STAND_VY = -200, JUMP_STAND_VX = 85, JUMP_UP_VY = -272;
@@ -339,6 +340,7 @@ const AudioManager = {
   gasAlarm() { this.tone('sawtooth', 300, 300, 0.35, 0.06); this.tone('sawtooth', 220, 220, 0.35, 0.06, 0.4); this.noise(0.9, 0.05, 'highpass', 3000); },
   cough() { this.noise(0.12, 0.25, 'bandpass', 600, 2); this.noise(0.1, 0.2, 'bandpass', 450, 2, 0.16); },
   servo() { this.tone('square', 320, 520, 0.09, 0.025); this.tone('square', 520, 380, 0.07, 0.02, 0.09); },
+  roll() { this.noise(0.18, 0.06, 'lowpass', 900); this.tone('triangle', 140, 70, 0.16, 0.06); },
   droneAlert() { this.tone('square', 1400, 700, 0.15, 0.05); this.tone('square', 1400, 700, 0.15, 0.05, 0.18); },
   chessMove() { this.tone('triangle', 520, 520, 0.06, 0.06); this.noise(0.05, 0.08, 'bandpass', 1800, 3); },
   capture() { this.noise(0.12, 0.16, 'lowpass', 900); this.tone('square', 300, 150, 0.12, 0.06); },
@@ -714,6 +716,7 @@ const HINTS = [
   "TECH MEMO: 'HUNTER ROBOTS FOLLOW YOU ALONG THEIR PLATFORM. A RUNNING JUMP CLEARS THEM.'",
   "WARNING SIGN: 'SOME SENTRIES DISCHARGE ELECTRICITY AT SHORT RANGE. KEEP YOUR DISTANCE.'",
   "MEMO: 'DRONES CANNOT FLY THROUGH THE FLOORS. CHANGE LEVEL TO SHAKE THEM OFF.'",
+  "TRAINING NOTE: 'HOLD A DIRECTION AND PRESS DOWN TO ROLL UNDER A DRONE WHILE IT FLIES HIGH.'",
   "SECURITY NOTE: 'MOTION DETECTORS CAN ONLY BE TURNED OFF WITH THEIR WALL SWITCH. THEY REARM AFTER 20 SECONDS.'",
   "MEMO: 'THERE IS ONLY ONE ROBOT SNOOZE CODE PER ZONE. USE IT WISELY.'",
   "DIARY OF M. CORASSA: 'NO MUSIC. NO DANCING. NO FUN. EVER.'",
@@ -2294,7 +2297,7 @@ const RobotAI = {
   touches(r, p) {
     if (p.dead || p.state === 'HANGING') return false;
     if (r.type === 'drone') {
-      const cx = clamp(r.x, p.x - PW, p.x + PW), cy = clamp(r.y, p.y - PH, p.y);
+      const cx = clamp(r.x, p.x - PW, p.x + PW), cy = clamp(r.y, p.y - PlayerController.height(), p.y);
       return Math.hypot(r.x - cx, r.y - cy) < 6;
     }
     return Math.abs(p.x - r.x) < PW + 3 && p.y > r.floorY - 8 && p.y - PH < r.floorY;   // low hitbox: can be jumped over
@@ -2464,12 +2467,12 @@ const PlayerController = {
     if (this.p && this.p.deathScream && this.p.deathScream.stop) this.p.deathScream.stop(0.3);
     this.p = { x, y, vx: 0, vy: 0, facing: f, state: 'IDLE', t: 0, onGround: true, onLift: false, minY: y, grabCD: 0,
       invuln: 0, landT: 0, justLanded: 0, flip: false, flipT: 0, jumpType: '', jumpVX: 0, runPhase: 0, skid: 0,
-      dead: false, deathType: '', climb: null, hang: null, searchF: null, visible: true, ashed: false, shootT: 0, rummageT: 0 };
+      dead: false, deathType: '', climb: null, hang: null, searchF: null, visible: true, ashed: false, shootT: 0, rummageT: 0, rollCD: 0 };
   },
   update(dt) {
     const p = this.p;
     p.t += dt; p.grabCD = Math.max(0, p.grabCD - dt); p.invuln = Math.max(0, p.invuln - dt);
-    p.justLanded = Math.max(0, p.justLanded - dt); p.shootT = Math.max(0, p.shootT - dt);
+    p.justLanded = Math.max(0, p.justLanded - dt); p.shootT = Math.max(0, p.shootT - dt); p.rollCD = Math.max(0, p.rollCD - dt);
     if (p.dead) { this.updateDeath(dt); return; }
     const L = Input.isDown('KeyA', 'ArrowLeft'), Rr = Input.isDown('KeyD', 'ArrowRight');
     const dir = (Rr ? 1 : 0) - (L ? 1 : 0);
@@ -2479,8 +2482,10 @@ const PlayerController = {
       case 'HANGING': this.updateHang(dt); break;
       case 'CLIMBING': this.updateClimb(dt); break;
       case 'SEARCHING': this.updateSearch(dt); break;
+      case 'ROLL': this.updateRoll(dt); break;
     }
   },
+  height() { return this.p.state === 'ROLL' ? ROLL_H : PH; },   // current hitbox height
   canCallLift() {
     const p = this.p;
     if (!p.onGround || p.onLift) return null;
@@ -2527,6 +2532,9 @@ const PlayerController = {
       else if (this.canCallLift()) this.canCallLift().call(Math.round(p.y));
       else { const e = this.findHangDownEdge(); if (e) { this.startClimb(e, -1); return; } }
     }
+    // ground roll: forward + down (either key pressed while the other is held). Lifts, stairs and ledge hang keep priority above.
+    const dnH = Input.isDown('KeyS', 'ArrowDown'), dirP = Input.wasPressed('KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight');
+    if (dir !== 0 && !p.onLift && p.rollCD <= 0 && ((dnP && !this.canCallLift()) || (dirP && dnH))) { this.startRoll(dir); return; }
     if (jumpP) { this.jump(dir); return; }
     const maxS = walk ? WALK_SPEED : RUN_SPEED;
     if (dir !== 0) {
@@ -2555,6 +2563,25 @@ const PlayerController = {
       const before = Math.floor(p.runPhase / Math.PI);
       p.runPhase += dt * Math.abs(p.vx) * (Math.abs(p.vx) <= WALK_SPEED + 5 ? 0.22 : 0.13);
       if (Math.floor(p.runPhase / Math.PI) !== before) AudioManager.step(Math.abs(p.vx) <= WALK_SPEED + 5);
+    }
+  },
+  startRoll(dir) {
+    const p = this.p;
+    p.state = 'ROLL'; p.t = 0; p.facing = dir; p.skid = 0; p.searchF = null;
+    p.vx = dir * Math.max(Math.abs(p.vx), ROLL_SPEED);
+    AudioManager.roll(); Particles.dust(p.x - dir * 3, p.y, 4);
+  },
+  updateRoll(dt) {
+    const p = this.p;
+    if (p.t > ROLL_TIME * 0.7) p.vx -= Math.sign(p.vx) * DECEL * 0.5 * dt;   // ease out at the end
+    this.moveX(dt);
+    if (!this.checkGround()) {                                          // rolled off an edge: fall (ledge grab still works)
+      p.state = 'FALL'; p.vy = 0; p.minY = p.y; p.onLift = false; p.t = 0; p.jumpType = 'fall'; p.jumpVX = Math.abs(p.vx); p.flip = false; p.onGround = false;
+      p.rollCD = 0.25; return;
+    }
+    if (p.t >= ROLL_TIME || p.vx === 0) {                               // finished, or stopped by a wall
+      p.vx = Math.sign(p.vx) * Math.min(Math.abs(p.vx), RUN_SPEED * 0.6);
+      p.state = Math.abs(p.vx) > 4 ? 'RUN' : 'IDLE'; p.t = 0; p.rollCD = 0.25;
     }
   },
   checkGround() {
@@ -2834,6 +2861,15 @@ const PlayerController = {
       case 'HANGING': pose = POSE.hang(t); break;
       case 'CLIMBING': pose = POSE.climb(p.climb.u); break;
       case 'SEARCHING': pose = POSE.search(t); grounded = true; break;
+      case 'ROLL': {   // tucked ball spun around its own centre, kept on the floor
+        const k = clamp(t / ROLL_TIME, 0, 1), ball = Object.assign({}, POSE.tuck, { hx: -5 });
+        if (k < 0.85) {
+          pose = ball; rot = k / 0.85 * Math.PI * 2; pivot = -16;
+          const J = poseFK(ball), cr = Math.cos(rot), sr = Math.sin(rot); let low = -99;   // rest the lowest rotated joint on the floor
+          for (const q in J) low = Math.max(low, pivot + J[q].x * sr + (J[q].y - pivot) * cr + (q === 'head' ? 3 : 1));
+          dy = -low;
+        } else { pose = lerpPose(ball, POSE.crouch, (k - 0.85) / 0.15); grounded = true; }
+        break; }
       case 'DYING_GAS':
         mode = 'gas';
         if (t < 1.4) { pose = mkPose({ crouch: 3, lean: 0.7 + Math.sin(t * 25) * 0.08, ua1: 2.1, fa1: -2.4, ua2: 2.0, fa2: -2.5, th1: 0.6, sh1: -0.3, th2: 0.3, sh2: -0.5 }); grounded = true; }
@@ -5311,7 +5347,8 @@ const GameEngine = {
     const ctr = [
       ['A/D OR LEFT/RIGHT', 'RUN (WITH INERTIA)'], ['SHIFT + DIRECTION', 'TIPTOE - SAFE OVER SPIKE TRAPS'],
       ['SPACE', 'ACROBATIC JUMP / JUMP UP TO A LEDGE'], ['W OR UP', 'LIFT / SEARCH (HOLD) / CLIMB / USE'],
-      ['S OR DOWN', 'LIFT DOWN / HANG FROM EDGE / STAIRS'], ['E OR I', 'POCKET COMPUTER'],
+      ['S OR DOWN', 'LIFT DOWN / HANG FROM EDGE / STAIRS'], ['DIRECTION + DOWN', 'FORWARD ROLL - DUCK UNDER DRONES'],
+      ['E OR I', 'POCKET COMPUTER'],
       ['KEYBOARD + MOUSE', 'TYPE PASSWORDS ON THE COMPUTERS'], ['P OR ESC', 'PAUSE']
     ];
     ctr.forEach((c, i) => { drawText(c[0], 196, y0 + i * 10, '#ffd34a', 1, 'right'); drawText(c[1], 206, y0 + i * 10, '#cfd8e8'); });
@@ -5331,7 +5368,7 @@ const GameEngine = {
       'YOU HAVE 6 HOURS. EVERY DEATH COSTS YOU 10 MINUTES.'
     ];
     lines.forEach((l, i) => drawText(l, W / 2, 68 + i * 9, i === 4 ? '#ff8a8a' : '#9fb4d8', 1, 'center'));
-    this.drawControls(122);
+    this.drawControls(116);
     R(0, 236, W, 2, '#28324a');
     const sx = ((t * 70) % (W + 140)) - 40;
     RobotAI.drawRobot({ type: 'patrol', x: sx - 46, floorY: 236, dir: 1, anim: t, state: 'patrol', t: 0 });

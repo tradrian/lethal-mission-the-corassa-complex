@@ -61,6 +61,7 @@ entrar en la **Final Room 31** y acabar con Corassa.
 | Espacio | Salto acrobático / salto vertical para agarrarse a un saliente |
 | W / ↑ | Ascensor arriba / registrar (mantener) / trepar / usar |
 | S / ↓ | Ascensor abajo / descolgarse del borde / soltarse / escaleras |
+| Dirección + S / ↓ | Voltereta por el suelo (`ROLL`, 0,5 s): hitbox de 14 px, pasa por debajo del dron cuando vuela alto. Ascensor, escaleras y descolgarse del borde tienen prioridad; si rueda fuera de una plataforma cae y puede agarrarse al saliente. Los pinchos siguen matando |
 | E / I | Pocket computer (inventario, llaves, mapa, notas) |
 | Teclado + ratón | Escribir contraseñas en los ordenadores, mover piezas de ajedrez, pulsar el SoundMON |
 | P / Esc | Pausa |

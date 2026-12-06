@@ -13,6 +13,7 @@ Open `index.html` in any modern browser (double-click). Everything is in that si
 - Space: acrobatic jump / jump up to a ledge
 - W or Up: lift up / search (hold) / climb / use
 - S or Down: lift down / hang from edge / stairs
+- Direction + Down: forward roll (low profile, slips under a drone while it flies high)
 - E or I: pocket computer
 - Keyboard + mouse: type passwords on the computers
 - P or Esc: pause
